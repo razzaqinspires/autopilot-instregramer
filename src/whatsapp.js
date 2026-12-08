@@ -27,7 +27,7 @@ export async function startWhatsApp() {
   const { state, saveCreds } = await useMultiFileAuthState(config.sessionDir);
   const sock = makeWASocket({
     auth: state,
-    // Advertise a Chrome web-browser client, not a Desktop/Postman identity.
+    // Advertise a Chrome web-browser client, not a desktop-app identity.
     // This keeps the connection on WEB_BROWSER and avoids Desktop sub-platform
     // combinations reported to fail before QR/pairing on recent WhatsApp changes.
     browser: Browsers.ubuntu('Chrome'),

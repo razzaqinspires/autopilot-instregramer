@@ -6,6 +6,7 @@ export const config = Object.freeze({
   botName: process.env.BOT_NAME || 'Autopilot',
   ownerNumber: (process.env.OWNER_NUMBER || '').replace(/\D/g, ''),
   pairingNumber: (process.env.PAIRING_NUMBER || process.env.OWNER_NUMBER || '').replace(/\D/g, ''),
+  whatsappAuthMode: (process.env.WHATSAPP_AUTH_MODE || 'pairing').trim().toLowerCase(),
   sessionDir: process.env.SESSION_DIR || './session',
   prefixes: split(process.env.PREFIXES, '.,!,#,/'),
   maxMediaBytes: Math.max(1, Number(process.env.MAX_MEDIA_MB || 80)) * 1024 * 1024,
@@ -20,7 +21,19 @@ export const config = Object.freeze({
 });
 
 export function validateConfig() {
-  if (!config.ownerNumber) throw new Error('OWNER_NUMBER is required in .env');
-  if (!config.pairingNumber) throw new Error('PAIRING_NUMBER is required in .env');
-  if (!config.prefixes.length) throw new Error('At least one PREFIXES value is required');
+  if (!/^\d{8,15}$/.test(config.ownerNumber)) {
+    throw new Error('OWNER_NUMBER must be a real phone number in international format (digits only, 8–15 digits). Edit .env; do not leave the example placeholder.');
+  }
+
+  if (!/^\d{8,15}$/.test(config.pairingNumber)) {
+    throw new Error('PAIRING_NUMBER must be a real WhatsApp phone number in international format (digits only, 8–15 digits).');
+  }
+
+  if (!['pairing', 'qr'].includes(config.whatsappAuthMode)) {
+    throw new Error('WHATSAPP_AUTH_MODE must be either "pairing" or "qr".');
+  }
+
+  if (!config.prefixes.length) {
+    throw new Error('At least one PREFIXES value is required');
+  }
 }

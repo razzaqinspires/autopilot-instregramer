@@ -66,7 +66,7 @@ Do not copy `.env.example` over `.env` during updates. If new configuration keys
 
 ## WhatsApp browser identity and pairing
 
-The socket advertises a Chrome web-browser identity with `Browsers.ubuntu('Chrome')` and keeps `syncFullHistory: false`. It does not advertise a Desktop/Postman client identity. This matches the browser-style configuration that has been reported to emit the QR/pairing event reliably in recent Baileys connection reports.
+The socket advertises a Chrome web-browser identity with `Browsers.ubuntu('Chrome')` and keeps `syncFullHistory: false`. It does not advertise a desktop-app identity. This matches the browser-style configuration that has been reported to emit the QR/pairing event reliably in recent Baileys connection reports.
 
 On a first run, the bot waits for Baileys to emit the `qr` field in `connection.update`, then requests a pairing code. Enter it on the phone:
 

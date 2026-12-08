@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+"""Local Instagram private-API bridge. Credentials are read only from env."""
+from __future__ import annotations
+
+import json
+import os
+import sys
+import tempfile
+from pathlib import Path
+from typing import Any
+
+from instagrapi import Client
+from PIL import Image, ImageOps
+
+
+def emit(payload: dict[str, Any], exit_code: int = 0) -> None:
+    sys.stdout.write(json.dumps(payload, ensure_ascii=False) + "\n")
+    sys.stdout.flush()
+    raise SystemExit(exit_code)
+
+
+def get_client() -> Client:
+    username = os.environ.get("IG_USERNAME", "").strip()
+    password = os.environ.get("IG_PASSWORD", "")
+    if not username or not password:
+        raise RuntimeError("Set IG_USERNAME and IG_PASSWORD in the local .env file.")
+
+    session_file = Path(os.environ.get("IG_SESSION_FILE", "./data/private/instagram-session.json"))
+    session_file.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        session_file.parent.chmod(0o700)
+    except OSError:
+        pass
+
+    client = Client()
+    if session_file.is_file():
+        try:
+            client.load_settings(session_file)
+        except Exception as exc:
+            print(f"Saved session could not be loaded ({type(exc).__name__}); trying password login.", file=sys.stderr)
+
+    verification_code = os.environ.get("IG_VERIFICATION_CODE", "").strip()
+    if verification_code:
+        client.login(username, password, verification_code=verification_code)
+    else:
+        client.login(username, password)
+
+    client.dump_settings(session_file)
+    try:
+        session_file.chmod(0o600)
+    except OSError:
+        pass
+    return client
+
+
+def normalize_photo(source: Path) -> tuple[Path, Path | None]:
+    if source.suffix.lower() in {".jpg", ".jpeg"}:
+        return source, None
+    fd, name = tempfile.mkstemp(prefix="autopilot-", suffix=".jpg")
+    os.close(fd)
+    target = Path(name)
+    try:
+        with Image.open(source) as image:
+            image = ImageOps.exif_transpose(image).convert("RGB")
+            image.save(target, format="JPEG", quality=95, optimize=True)
+    except Exception:
+        target.unlink(missing_ok=True)
+        raise
+    return target, target
+
+
+def main() -> None:
+    try:
+        request = json.load(sys.stdin)
+        action = request.get("action")
+        client = get_client()
+
+        if action == "status":
+            emit({"ok": True, "username": client.username, "user_id": str(client.user_id), "session_saved": True})
+
+        media_path = Path(str(request.get("media_path", ""))).expanduser().resolve()
+        caption = str(request.get("caption", ""))
+        if not media_path.is_file():
+            raise RuntimeError("The media file does not exist.")
+        if len(caption) > 2200:
+            raise RuntimeError("Caption exceeds Instagram's 2,200-character limit.")
+
+        if action == "publish_image":
+            upload_path, temporary = normalize_photo(media_path)
+            try:
+                media = client.photo_upload(upload_path, caption)
+            finally:
+                if temporary:
+                    temporary.unlink(missing_ok=True)
+        elif action == "publish_reel":
+            if media_path.suffix.lower() != ".mp4":
+                raise RuntimeError("Reels upload requires an MP4 video file.")
+            media = client.clip_upload(media_path, caption)
+        else:
+            raise RuntimeError("Unknown bridge action.")
+
+        code = getattr(media, "code", None)
+        emit({
+            "ok": True,
+            "media_id": str(media.pk),
+            "code": code,
+            "url": f"https://www.instagram.com/p/{code}/" if code else None,
+            "product_type": getattr(media, "product_type", None),
+        })
+    except SystemExit:
+        raise
+    except Exception as exc:
+        password = os.environ.get("IG_PASSWORD", "")
+        message = str(exc).replace(password, "[REDACTED]") if password else str(exc)
+        emit({"ok": False, "error_type": type(exc).__name__, "error": message[:700]}, 1)
+
+
+if __name__ == "__main__":
+    main()

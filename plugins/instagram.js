@@ -1,16 +1,20 @@
-import { instagramConfigured } from '../src/lib/instagram.js';
+import { getInstagramStatus, instagramConfigured } from '../src/lib/instagram.js';
 import { publishFromMessage } from '../src/handlers/message.js';
 
 export default {
   name: 'instagram-publisher',
-  commands: ['igstatus', 'igpost', 'igreel'],
+  commands: ['igstatus', 'iglogin', 'igpost', 'igreel'],
   ownerOnly: true,
   async execute(context) {
     const { command, rawArgs, reply } = context;
-    if (command === 'igstatus') {
-      await reply(instagramConfigured()
-        ? 'Instagram Graph API: kredensial terdeteksi. Cloudinary diverifikasi saat unggah pertama.'
-        : 'Instagram Graph API belum dikonfigurasi. Isi IG_USER_ID dan IG_ACCESS_TOKEN di .env.');
+    if (command === 'igstatus' || command === 'iglogin') {
+      if (!instagramConfigured()) {
+        await reply('Login Instagram belum dikonfigurasi. Isi IG_USERNAME dan IG_PASSWORD di .env pada server.');
+        return;
+      }
+      await reply('Memvalidasi login Instagram dan memulihkan sesi tersimpan...');
+      const status = await getInstagramStatus();
+      await reply(`Login Instagram berhasil.\nUsername: @${status.username}\nUser ID: ${status.user_id}\nSesi lokal: tersimpan.`);
       return;
     }
     if (!rawArgs) {

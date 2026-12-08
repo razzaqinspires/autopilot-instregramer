@@ -1,108 +1,107 @@
 # AUTOPILOT INSTREGRAMER
 
-WhatsApp-controlled Instagram publisher. The bot receives a photo/video in WhatsApp, uploads the media to Cloudinary, then publishes it through Instagram Graph API.
+WhatsApp-controlled Instagram publisher. Version 0.2.0 replaces Meta Graph API publishing and Cloudinary with a local Python bridge using instagrapi password login.
 
 ## Stack
+- Node.js 20+ — WhatsApp WebSocket via Baileys and dynamic ESM plugins
+- Python 3.11+ — Instagram client bridge
+- instagrapi 3.2+ — unofficial Instagram private/mobile API wrapper
 
+## Important compatibility and account-risk notice
+instagrapi is an unofficial, reverse-engineered Instagram client, not an API endorsed by Meta. Instagram can change its private endpoints at any time. Automated login or publishing may trigger a checkpoint, 2FA, rate limits, temporary restrictions, or account logout. Use only an account you own and accept these risks. Do not use this project for spam, scraping, mass engagement, or bypassing Instagram security controls.
+
+Password login is performed locally on the machine running the bot. The password is read from .env, never embedded in source code, command-line arguments, WhatsApp messages, or Git commits. After a successful login, instagrapi stores a reusable session in data/private/instagram-session.json; subsequent operations validate and reuse it. Protect that file like a password.
+
+## Requirements
 - Node.js 20+
-- `@whiskeysockets/baileys` 7.x (WhatsApp WebSocket)
-- ESM dynamic plugin loader
-- Multi-prefix command parser
-- Instagram Graph API
-- Cloudinary media hosting
-
-## Important requirements
-
-1. Use a WhatsApp account you own or are authorized to operate. Baileys is an unofficial WhatsApp Web client; use responsibly and comply with WhatsApp terms.
-2. Instagram publishing requires an eligible Instagram Professional account and valid Meta access token/permissions. A personal Instagram account is not supported by this publishing flow.
-3. Media sent through WhatsApp is first uploaded to Cloudinary because Instagram Graph API needs a publicly accessible media URL when creating a publishing container.
-4. Never commit `.env`, WhatsApp session files, access tokens, or credentials.
+- Python 3.11+
+- pip
+- An Instagram account you own
+- WhatsApp account for the bot
 
 ## Setup
-
 ```bash
 git clone https://github.com/razzaqinspires/autopilot-instregramer.git
 cd autopilot-instregramer
 npm install
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
 cp .env.example .env
 nvim .env
 ```
 
-Set `OWNER_NUMBER` and `PAIRING_NUMBER` in international format using digits only (Indonesia: `62...`). Configure the Instagram and Cloudinary values.
+Configure these local values in .env:
+```dotenv
+OWNER_NUMBER=628xxxxxxxxxx
+PAIRING_NUMBER=628xxxxxxxxxx
+IG_USERNAME=your_own_instagram_username
+IG_PASSWORD=your_instagram_password
+IG_VERIFICATION_CODE=
+IG_SESSION_FILE=./data/private/instagram-session.json
+PYTHON_BIN=python3
+```
 
-Start:
+Never paste your Instagram password or verification code into this repository, GitHub Issues, or this chat. The .env, WhatsApp session directory, Python virtual environment, and Instagram session directory are ignored by Git.
 
+Start the bot:
 ```bash
 npm start
 ```
 
-On first launch, the bot prints a WhatsApp Pairing Code. On the phone:
-**WhatsApp → Linked devices → Link a device → Link with phone number instead**, then enter the code.
+On first launch, link WhatsApp with the pairing code printed in the terminal: WhatsApp → Linked devices → Link a device → Link with phone number instead.
 
-The pairing code is not a QR scan. Do not share the code or the `session/` directory.
+## First Instagram login
+1. Make sure .env contains your own IG_USERNAME and IG_PASSWORD.
+2. Send .igstatus or .iglogin to the bot from the owner WhatsApp number.
+3. The Python bridge calls Client.login(username, password) and saves the session locally.
+4. If Instagram requests a supported verification code, set IG_VERIFICATION_CODE locally in .env and retry. Clear the value after successful login. Some challenge flows require completing verification in the official Instagram app; the bot does not bypass those checks.
 
-## Commands
+The first login may be blocked or challenged by Instagram. Do not repeatedly retry failed logins. Confirm account access in the official Instagram app and follow Instagram's own security prompts.
 
-Default prefixes: `.`, `!`, `#`, `/`. Configure them with `PREFIXES`.
+## WhatsApp commands
+Default prefixes: ., !, #, /.
 
 | Command | Usage | Description |
 |---|---|---|
-| help | `.help` | Show commands |
-| igstatus | `.igstatus` | Check configured Instagram publishing credentials |
-| igpost | Send image + `.igpost caption` | Publish a single image feed post |
-| igreel | Send video + `.igreel caption` | Publish a Reel |
-| ping | `.ping` | Check bot response |
+| help | .help | Show commands |
+| igstatus | .igstatus | Validate Instagram login and session |
+| iglogin | .iglogin | Login with username/password or restore session |
+| igpost | Send image + .igpost caption | Publish a single image to feed |
+| igreel | Send MP4 + .igreel caption | Publish a Reel |
+| ping | .ping | Check bot response |
 
-Send the image/video as an attachment in the same WhatsApp message as the command, or reply to a media message with the command. The bot only accepts publishing commands from `OWNER_NUMBER`.
+Send the image/video as an attachment with the command or reply to a media message. The bot accepts commands only from OWNER_NUMBER. Captions are limited to 2,200 characters.
 
-Example caption:
-```text
-.igpost New collection is available now. #brand #launch
-```
+## Publishing pipeline
+1. Download media from the owner WhatsApp message into a temporary local file.
+2. Invoke the Python bridge with JSON over stdin; credentials are inherited through environment variables and are not passed as process arguments.
+3. Load and validate the saved instagrapi session, or log in using username/password.
+4. Upload directly from the local file with photo_upload() or clip_upload().
+5. Save refreshed session settings and delete the temporary media file.
 
-## Plugin system
+PNG and other Pillow-readable images are normalized to JPEG before feed upload. Reels currently require MP4.
 
-Put JavaScript ESM plugins in `plugins/`. Each plugin exports a default object:
-
-```js
-export default {
-  name: 'example',
-  commands: ['example', 'ex'],
-  ownerOnly: true,
-  async execute({ sock, message, args, reply, config }) {
-    await reply('Plugin loaded');
-  }
-};
-```
-
-The loader imports all `.js` files from `plugins/` at startup. A broken plugin is logged and skipped without preventing other plugins from loading.
-
-## Instagram publishing flow
-
-1. Download WhatsApp media to a temporary file.
-2. Upload media to Cloudinary and obtain a public HTTPS URL.
-3. Create an Instagram media container (`/{ig-user-id}/media`).
-4. Poll container status until ready (video/Reel).
-5. Publish (`/{ig-user-id}/media_publish`).
-6. Delete local temporary media.
-
-## Security and limitations
-
+## Security controls
 - Owner-only command execution.
-- No mass messaging, scraping, credential harvesting, or session sharing.
-- Use a long-lived Meta token with only the permissions required for publishing.
-- Cloudinary assets are uploaded as public delivery assets. Configure a dedicated folder and retention policy in Cloudinary.
-- Instagram API availability, permissions, media constraints, and Graph API version are controlled by Meta. Set `IG_GRAPH_VERSION` to a currently supported version.
-- This initial release supports one image post and one Reel per command. Carousel, scheduling queue, and multi-account management are not included yet.
+- .env, session/, .venv/, __pycache__/, and data/private/ are ignored by Git.
+- Instagram session directory is created with restrictive permissions where supported; session file mode is set to 0600.
+- Password is not passed in process arguments or logged intentionally.
+- Do not upload the Instagram session JSON or WhatsApp auth state to GitHub.
+- Use a dedicated host account with restricted filesystem access and disk encryption where available.
 
-## Troubleshooting
+## Checks
+```bash
+npm run check
+npm run check:python
+```
 
-- `Instagram credentials are incomplete`: set `IG_USER_ID` and `IG_ACCESS_TOKEN`.
-- `Cloudinary is not configured`: set all three Cloudinary credentials.
-- `Unsupported media`: use JPEG/PNG image or supported MP4 video and check Meta's current media requirements.
-- Pairing code not printed: confirm `PAIRING_NUMBER` is digits only and restart the bot.
-- Logged out: remove the local session only if you intend to pair again. Never upload session files to GitHub.
+## Known limitations
+- Private API behavior is not stable and can break when Instagram changes its app protocol.
+- Login challenge and 2FA behavior depends on Instagram's account-specific security flow. Some challenges must be completed manually in the official app.
+- No carousel, scheduling queue, multi-account support, or public dashboard in this release.
+- This is not an official or Meta-supported integration.
 
 ## License
-
-MIT. See [LICENSE](LICENSE).
+MIT. See LICENSE.

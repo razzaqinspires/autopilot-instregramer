@@ -1,4 +1,4 @@
-name: Node.js checks
+name: Node and Python checks
 on:
   push:
     branches: [main]
@@ -12,5 +12,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - run: npm install
       - run: npm run check
+      - run: python -m compileall -q python

@@ -1,70 +1,63 @@
+import { spawn } from 'node:child_process';
+import path from 'node:path';
 import { config } from '../config.js';
 
-const apiBase = () => `https://graph.facebook.com/${config.instagram.graphVersion}`;
+const bridgePath = path.resolve('python/instagram_bridge.py');
 
-function credentials() {
-  const { userId, accessToken } = config.instagram;
-  if (!userId || !accessToken) throw new Error('Instagram credentials are incomplete. Set IG_USER_ID and IG_ACCESS_TOKEN.');
-  return { userId, accessToken };
-}
+function runBridge(request) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(config.instagram.pythonBin, [bridgePath], {
+      cwd: process.cwd(),
+      env: {
+        ...process.env,
+        IG_USERNAME: config.instagram.username,
+        IG_PASSWORD: config.instagram.password,
+        IG_VERIFICATION_CODE: config.instagram.verificationCode,
+        IG_SESSION_FILE: path.resolve(config.instagram.sessionFile)
+      },
+      stdio: ['pipe', 'pipe', 'pipe']
+    });
 
-async function graphPost(endpoint, params) {
-  const { accessToken } = credentials();
-  const body = new URLSearchParams({ ...params, access_token: accessToken });
-  const response = await fetch(`${apiBase()}/${endpoint}`, { method: 'POST', body });
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok || payload.error) {
-    throw new Error(payload.error?.message || `Instagram Graph API error (${response.status}).`);
-  }
-  return payload;
-}
-
-async function graphGet(endpoint) {
-  const { accessToken } = credentials();
-  const response = await fetch(`${apiBase()}/${endpoint}?${new URLSearchParams({ fields: 'status_code,status', access_token: accessToken })}`);
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok || payload.error) throw new Error(payload.error?.message || `Instagram API error (${response.status}).`);
-  return payload;
-}
-
-const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
-
-async function waitUntilReady(containerId, attempts = 24) {
-  for (let i = 0; i < attempts; i++) {
-    const status = await graphGet(containerId);
-    const code = status.status_code;
-    if (code === 'FINISHED' || code === 'PUBLISHED') return;
-    if (code === 'ERROR' || code === 'EXPIRED') throw new Error(`Instagram media processing failed: ${status.status || code}`);
-    await sleep(5000);
-  }
-  throw new Error('Instagram media is still processing. Try again later.');
+    let stdout = '';
+    let stderr = '';
+    child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
+    child.stdout.on('data', chunk => { stdout += chunk; });
+    child.stderr.on('data', chunk => { stderr += chunk.slice(0, 4000); });
+    child.on('error', error => reject(new Error(`Could not start Python bridge: ${error.message}. Install Python and requirements.txt.`)));
+    child.on('close', code => {
+      let result;
+      try {
+        result = JSON.parse(stdout.trim().split('\n').at(-1));
+      } catch {
+        reject(new Error(`Python bridge returned an invalid response (exit ${code}). ${stderr.slice(-500)}`));
+        return;
+      }
+      if (code !== 0 || !result.ok) {
+        reject(new Error(`Instagram ${result.error_type || 'error'}: ${result.error || stderr.slice(-500) || `exit code ${code}`}`));
+        return;
+      }
+      resolve(result);
+    });
+    child.stdin.end(JSON.stringify(request));
+  });
 }
 
 export function instagramConfigured() {
-  return Boolean(config.instagram.userId && config.instagram.accessToken);
+  return Boolean(config.instagram.username && config.instagram.password);
 }
 
-export async function publishImage({ mediaUrl, caption }) {
-  const { userId } = credentials();
-  const container = await graphPost(`${userId}/media`, {
-    image_url: mediaUrl,
-    caption
-  });
-  if (!container.id) throw new Error('Instagram did not return a media container ID.');
-  const published = await graphPost(`${userId}/media_publish`, { creation_id: container.id });
-  return published.id;
+export async function getInstagramStatus() {
+  if (!instagramConfigured()) throw new Error('Set IG_USERNAME and IG_PASSWORD in .env.');
+  return runBridge({ action: 'status' });
 }
 
-export async function publishReel({ mediaUrl, caption }) {
-  const { userId } = credentials();
-  const container = await graphPost(`${userId}/media`, {
-    media_type: 'REELS',
-    video_url: mediaUrl,
-    caption,
-    share_to_feed: 'true'
-  });
-  if (!container.id) throw new Error('Instagram did not return a media container ID.');
-  await waitUntilReady(container.id);
-  const published = await graphPost(`${userId}/media_publish`, { creation_id: container.id });
-  return published.id;
+export async function publishImage({ filePath, caption }) {
+  if (!instagramConfigured()) throw new Error('Set IG_USERNAME and IG_PASSWORD in .env.');
+  return runBridge({ action: 'publish_image', media_path: filePath, caption });
+}
+
+export async function publishReel({ filePath, caption }) {
+  if (!instagramConfigured()) throw new Error('Set IG_USERNAME and IG_PASSWORD in .env.');
+  return runBridge({ action: 'publish_reel', media_path: filePath, caption });
 }

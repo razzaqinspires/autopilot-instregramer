@@ -11,15 +11,11 @@ export const config = Object.freeze({
   maxMediaBytes: Math.max(1, Number(process.env.MAX_MEDIA_MB || 80)) * 1024 * 1024,
   logLevel: process.env.LOG_LEVEL || 'info',
   instagram: {
-    userId: process.env.IG_USER_ID || '',
-    accessToken: process.env.IG_ACCESS_TOKEN || '',
-    graphVersion: process.env.IG_GRAPH_VERSION || 'v27.0'
-  },
-  cloudinary: {
-    cloudName: process.env.CLOUDINARY_CLOUD_NAME || '',
-    apiKey: process.env.CLOUDINARY_API_KEY || '',
-    apiSecret: process.env.CLOUDINARY_API_SECRET || '',
-    folder: process.env.CLOUDINARY_FOLDER || 'autopilot-instagram'
+    username: process.env.IG_USERNAME || '',
+    password: process.env.IG_PASSWORD || '',
+    verificationCode: process.env.IG_VERIFICATION_CODE || '',
+    sessionFile: process.env.IG_SESSION_FILE || './data/private/instagram-session.json',
+    pythonBin: process.env.PYTHON_BIN || 'python3'
   }
 });
 

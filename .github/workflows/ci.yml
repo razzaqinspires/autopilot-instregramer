@@ -16,5 +16,4 @@ jobs:
         with:
           python-version: "3.12"
       - run: npm install
-      - run: npm run check
-      - run: python -m compileall -q python
+      - run: npm run check:all

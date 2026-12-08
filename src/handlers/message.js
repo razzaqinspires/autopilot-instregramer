@@ -11,15 +11,18 @@ const isPhoneNumberJid = jid =>
 const phoneNumberFromJid = jid => {
   if (!isPhoneNumberJid(jid)) return null;
   const localPart = jid.slice(0, jid.indexOf('@')).split(':')[0];
-  const number = localPart.replace(/\\D/g, '');
+  const number = localPart.replace(/\D/g, '');
   return number || null;
 };
+
+const normalizeJid = value =>
+  typeof value === 'string' ? value.replace(/:\d+(?=@)/, '') : value;
 
 async function resolveSenderIdentity(sock, message) {
   const key = message.key || {};
   const primaryJid = key.participant || key.remoteJid || null;
   const alternateJid = key.participantAlt || key.remoteJidAlt || null;
-  const normalizeJid = value => typeof value === 'string' ? value.replace(/:\\d+(?=@)/, '') : value;\n  const candidates = [primaryJid, alternateJid].filter(Boolean).map(normalizeJid);
+  const candidates = [primaryJid, alternateJid].filter(Boolean).map(normalizeJid);
 
   // Baileys 7.x may deliver a LID as the primary JID. Prefer the explicit
   // alternate PN supplied by MessageKey when it exists.
@@ -43,7 +46,7 @@ async function resolveSenderIdentity(sock, message) {
   if (config.ownerNumber) {
     try {
       ownerLid = await sock.signalRepository?.lidMapping?.getLIDForPN(
-        `${config.ownerNumber}@s.whatsapp.net`
+        \`${config.ownerNumber}@s.whatsapp.net\`
       );
     } catch (error) {
       logger.debug({ err: error }, 'Could not resolve owner PN to LID');
@@ -55,9 +58,9 @@ async function resolveSenderIdentity(sock, message) {
     alternateJid,
     sender,
     isOwner: sender === config.ownerNumber ||
-      Boolean(ownerLid && candidates.includes(ownerLid))
+      Boolean(ownerLid && candidates.includes(normalizeJid(ownerLid)))
   };
-};
+}
 
 export async function handleMessage({ sock, message, plugins }) {
   if (!message?.message || message.key?.fromMe) return;
@@ -91,14 +94,14 @@ export async function handleMessage({ sock, message, plugins }) {
     });
   } catch (error) {
     logger.error({ command: parsed.command, err: error }, 'Command failed');
-    await reply(`Gagal menjalankan perintah: ${error.message}`);
+    await reply(\`Gagal menjalankan perintah: \${error.message}\`);
   }
 }
 
 export async function publishFromMessage({ sock, message, reply, caption, type }) {
   const mediaMessage = getMediaMessage(message);
   if (!mediaMessage) {
-    await reply(`Lampirkan media atau balas pesan media dengan perintah ${type === 'reel' ? '.igreel' : '.igpost'} <caption>.`);
+    await reply(\`Lampirkan media atau balas pesan media dengan perintah \${type === 'reel' ? '.igreel' : '.igpost'} <caption>.\`);
     return;
   }
   const media = await downloadWhatsAppMedia(sock, mediaMessage);
@@ -112,10 +115,10 @@ export async function publishFromMessage({ sock, message, reply, caption, type }
       : await publishImage({ filePath: media.filePath, caption });
     await reply([
       'Publikasi berhasil.',
-      `Jenis: ${type === 'reel' ? 'Instagram Reel' : 'Feed image'}`,
-      `Media ID: ${result.media_id}`,
-      result.url ? `URL: ${result.url}` : ''
-    ].filter(Boolean).join('\\n'));
+      \`Jenis: \${type === 'reel' ? 'Instagram Reel' : 'Feed image'}\`,
+      \`Media ID: \${result.media_id}\`,
+      result.url ? \`URL: \${result.url}\` : ''
+    ].filter(Boolean).join('\n'));
   } finally {
     await media.cleanup();
   }

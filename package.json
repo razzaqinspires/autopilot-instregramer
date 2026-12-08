@@ -1,0 +1,22 @@
+{
+  "name": "autopilot-instregramer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Autopilot — WhatsApp-controlled Instagram publishing assistant",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "check": "node --check src/index.js && node --check src/whatsapp.js && node --check src/handlers/message.js && node --check src/lib/instagram.js && node --check src/lib/media.js && node --check src/lib/plugin-loader.js"
+  },
+  "dependencies": {
+    "@whiskeysockets/baileys": "^7.1.0",
+    "cloudinary": "^2.7.0",
+    "dotenv": "^16.6.1",
+    "pino": "^9.9.0",
+    "@hapi/boom": "^10.0.1"
+  }
+}

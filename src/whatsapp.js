@@ -3,15 +3,22 @@ import makeWASocket, {
   DisconnectReason,
   useMultiFileAuthState
 } from '@whiskeysockets/baileys';
-import { Boom } from '@hapi/boom';
 import { config } from './config.js';
 import { logger } from './lib/logger.js';
 import { loadPlugins } from './lib/plugin-loader.js';
 import { handleMessage } from './handlers/message.js';
 
-const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 let reconnecting = false;
 let pairingCodeRequested = false;
+
+function getDisconnectDetails(error) {
+  return {
+    statusCode: error?.output?.statusCode ?? error?.statusCode,
+    message: error?.message,
+    data: error?.data,
+    output: error?.output
+  };
+}
 
 export async function startWhatsApp() {
   const plugins = await loadPlugins('./plugins');
@@ -21,7 +28,6 @@ export async function startWhatsApp() {
   const sock = makeWASocket({
     auth: state,
     browser: Browsers.ubuntu(config.botName),
-    printQRInTerminal: false,
     markOnlineOnConnect: false,
     syncFullHistory: false,
     logger
@@ -30,25 +36,28 @@ export async function startWhatsApp() {
   sock.ev.on('creds.update', saveCreds);
 
   sock.ev.on('connection.update', async update => {
-    const { connection, lastDisconnect } = update;
+    const { connection, lastDisconnect, qr } = update;
 
     if (connection) {
       logger.info({ connection }, 'WhatsApp connection state changed');
     }
 
-    // The auth state is the object returned by useMultiFileAuthState().
-    // It is not exposed as sock.authState by Baileys.
+    // Baileys emits the qr field even when pairing-code authentication is used.
+    // Wait for this event: the socket is ready to accept requestPairingCode().
     if (
-      connection === 'connecting'
-      && !state.creds.registered
-      && config.pairingNumber
-      && !pairingCodeRequested
+      qr &&
+      !state.creds.registered &&
+      config.pairingNumber &&
+      !pairingCodeRequested
     ) {
       pairingCodeRequested = true;
+
       try {
-        await delay(1200);
         const code = await sock.requestPairingCode(config.pairingNumber);
-        logger.info({ pairingCode: code }, 'Enter this code in WhatsApp Linked devices');
+        logger.info(
+          { pairingCode: code },
+          'Enter this code in WhatsApp: Linked devices > Link a device > Link with phone number instead'
+        );
       } catch (error) {
         pairingCodeRequested = false;
         logger.error({ err: error }, 'Could not request WhatsApp pairing code');
@@ -57,17 +66,33 @@ export async function startWhatsApp() {
 
     if (connection === 'open') {
       reconnecting = false;
+      pairingCodeRequested = false;
       logger.info({ user: sock.user?.id }, `${config.botName} connected`);
     }
 
     if (connection === 'close') {
-      const statusCode = lastDisconnect?.error instanceof Boom
-        ? lastDisconnect.error.output?.statusCode
-        : lastDisconnect?.error?.output?.statusCode;
-      const shouldReconnect = statusCode !== DisconnectReason.loggedOut;
-      logger.warn({ statusCode, shouldReconnect }, 'WhatsApp connection closed');
+      const details = getDisconnectDetails(lastDisconnect?.error);
+      const statusCode = details.statusCode;
+      const loggedOut = statusCode === DisconnectReason.loggedOut;
 
-      if (shouldReconnect && !reconnecting) {
+      logger.warn({
+        ...details,
+        shouldReconnect: !loggedOut
+      }, 'WhatsApp connection closed');
+
+      if (loggedOut) {
+        pairingCodeRequested = false;
+        logger.error(
+          {
+            sessionDir: config.sessionDir,
+            recovery: 'Back up and move the local session directory, then run npm start to request a fresh pairing code.'
+          },
+          'WhatsApp rejected the saved session; automatic reconnect is disabled'
+        );
+        return;
+      }
+
+      if (!reconnecting) {
         reconnecting = true;
         setTimeout(() => {
           pairingCodeRequested = false;
@@ -75,13 +100,14 @@ export async function startWhatsApp() {
             reconnecting = false;
             logger.error({ err: error }, 'Reconnect failed');
           });
-        }, 3000);
+        }, statusCode === DisconnectReason.restartRequired ? 500 : 3000);
       }
     }
   });
 
   sock.ev.on('messages.upsert', async ({ messages, type }) => {
     if (type !== 'notify') return;
+
     for (const message of messages) {
       try {
         await handleMessage({ sock, message, plugins });
@@ -91,6 +117,13 @@ export async function startWhatsApp() {
     }
   });
 
-  logger.info('WhatsApp socket initialized; waiting for connection event');
+  logger.info(
+    {
+      sessionDir: config.sessionDir,
+      sessionRegistered: state.creds.registered
+    },
+    'WhatsApp socket initialized; waiting for connection event'
+  );
+
   return sock;
 }

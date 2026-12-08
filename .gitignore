@@ -1,5 +1,12 @@
-node_modules/
+# Local environment files: keep secrets on the host, never in Git
 .env
+.env.*
+!.env.example
+
+# Runtime state and dependencies
+node_modules/
+.venv/
+venv/
 session/
 data/private/
 __pycache__/

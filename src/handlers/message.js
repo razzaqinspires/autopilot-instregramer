@@ -19,7 +19,7 @@ async function resolveSenderIdentity(sock, message) {
   const key = message.key || {};
   const primaryJid = key.participant || key.remoteJid || null;
   const alternateJid = key.participantAlt || key.remoteJidAlt || null;
-  const candidates = [primaryJid, alternateJid].filter(Boolean);
+  const normalizeJid = value => typeof value === 'string' ? value.replace(/:\\d+(?=@)/, '') : value;\n  const candidates = [primaryJid, alternateJid].filter(Boolean).map(normalizeJid);
 
   // Baileys 7.x may deliver a LID as the primary JID. Prefer the explicit
   // alternate PN supplied by MessageKey when it exists.
@@ -29,7 +29,7 @@ async function resolveSenderIdentity(sock, message) {
   // A LID is opaque; its numeric portion is NOT a phone number.
   if (!phoneJid && primaryJid?.endsWith('@lid')) {
     try {
-      phoneJid = await sock.signalRepository?.lidMapping?.getPNForLID(primaryJid);
+      phoneJid = await sock.signalRepository?.lidMapping?.getPNForLID(normalizeJid(primaryJid));
     } catch (error) {
       logger.debug({ err: error, lid: primaryJid }, 'Could not resolve sender LID to PN');
     }

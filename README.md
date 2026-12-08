@@ -17,7 +17,7 @@ Password login is performed locally on the machine running the bot. The password
 - A real `.env` is local configuration and must remain untracked.
 - `.gitignore` ignores `.env` and all `.env.*` files, with an explicit exception for `.env.example`.
 - Normal `git pull` operations do not replace an untracked, ignored `.env` file.
-- Never run `cp .env.example .env` over an existing configuration. The setup command below creates it only when it does not exist.
+- Never run `cp .env.example .env` over an existing configuration.
 
 ## Requirements
 - Node.js 20+
@@ -55,34 +55,37 @@ PYTHON_BIN=python3
 Never paste your Instagram password or verification code into this repository, GitHub Issues, or this chat. The `.env`, WhatsApp session directory, Python virtual environment, and Instagram session directory are local-only.
 
 ## Updating without overwriting local configuration
-Use:
 ```bash
 cd ~/autopilot-instregramer
 git status --short
 git pull --ff-only origin main
+npm install
 ```
 
-Do not copy `.env.example` over `.env` during updates. If new configuration keys are added in a future release, compare the example with your local file and add only the missing keys manually. The update process must not replace existing credentials or settings.
+Do not copy `.env.example` over `.env` during updates. If new configuration keys are added, compare the example with your local file and add only missing keys manually.
 
-If Git reports that `.env` is tracked in an older local checkout, first inspect it without displaying its contents:
-```bash
-git ls-files --error-unmatch .env
-```
-If that command reports a tracked file, preserve a private backup, then untrack it:
-```bash
-cp -p .env .env.local-backup
-git rm --cached -- .env
-git add .gitignore
-git commit -m "chore: stop tracking local environment"
-```
-Do not commit the backup. Keep it outside the repository or delete it after confirming your local `.env` is intact. The current GitHub repository does not contain a tracked `.env` file.
+## WhatsApp pairing and session recovery
 
-## Start
+On a first run, the bot waits for Baileys to emit the `qr` field in `connection.update`, then requests a pairing code. Enter it on the phone:
+
+WhatsApp → Linked devices → Link a device → Link with phone number instead.
+
+The phone number in `.env` must contain country code and digits only, for example `628xxxxxxxxxx`; do not include `+`, spaces, or punctuation.
+
+A `401 loggedOut` response means WhatsApp rejected the saved authentication state. The bot logs the disconnect details and deliberately does not reconnect forever using the same rejected credentials. It also does not delete session data automatically.
+
+If the saved session is rejected and you need to pair again, preserve it as a backup and move it out of the active session path:
+
 ```bash
+cd ~/autopilot-instregramer
+mkdir -p data/private/session-backups
+if [ -d session ]; then
+  mv session "data/private/session-backups/session-$(date +%Y%m%d-%H%M%S)"
+fi
 npm start
 ```
 
-On first launch, link WhatsApp with the pairing code printed in the terminal: WhatsApp → Linked devices → Link a device → Link with phone number instead.
+This command assumes `SESSION_DIR=./session`. If you configured another `SESSION_DIR`, replace `session` with that exact directory. The old session is retained as a backup. A fresh pairing attempt may still be rejected by WhatsApp due to upstream protocol, account, or rate-limit conditions; resetting local credentials cannot fix a server-side Baileys issue.
 
 ## First Instagram login
 1. Make sure local `.env` contains your own `IG_USERNAME` and `IG_PASSWORD`.
@@ -130,8 +133,9 @@ npm run check:python
 ```
 
 ## Known limitations
+- Baileys relies on an unofficial WhatsApp Web protocol and can be affected by upstream protocol or account-side changes.
 - Private API behavior is not stable and can break when Instagram changes its app protocol.
-- Login challenge and 2FA behavior depends on Instagram's account-specific security flow. Some challenges must be completed manually in the official app.
+- Login challenge and 2FA behavior depends on the account-specific security flow. Some challenges must be completed manually in the official app.
 - No carousel, scheduling queue, multi-account support, or public dashboard in this release.
 - This is not an official or Meta-supported integration.
 

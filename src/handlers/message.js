@@ -1,4 +1,5 @@
 import { config } from '../config.js';
+import { isOwnerSelfChat } from '../lib/owner.js';
 import { getMediaMessage, getText, parseCommand } from '../lib/message.js';
 import { downloadWhatsAppMedia } from '../lib/media.js';
 import { publishImage, publishReel } from '../lib/instagram.js';
@@ -6,7 +7,7 @@ import { logger } from '../lib/logger.js';
 
 const isPhoneNumberJid = jid =>
   typeof jid === 'string' &&
-  (jid.endsWith('@s.whatsapp.net') || jid.endsWith('@hosted'));
+  (jid.endsWith('@s.whatsapp.net') || jid.endsWith('@hosted') || jid.endsWith('@c.us'));
 
 const phoneNumberFromJid = jid => {
   if (!isPhoneNumberJid(jid)) return null;
@@ -30,7 +31,7 @@ async function resolveSenderIdentity(sock, message) {
   // A LID is opaque; never treat its numeric portion as a phone number.
   if (!phoneJid && primaryJid && primaryJid.endsWith('@lid')) {
     try {
-      phoneJid = await sock.signalRepository?.lidMapping?.getPNForLID(normalizeJid(primaryJid));
+      phoneJid = await sock.signalRepository?.lidMapping?.getPNForLID?.(normalizeJid(primaryJid));
     } catch (error) {
       logger.debug({ err: error, lid: primaryJid }, 'Could not resolve sender LID to PN');
     }
@@ -42,7 +43,7 @@ async function resolveSenderIdentity(sock, message) {
   // Check the cached owner PN → LID mapping as a second owner-identification path.
   if (config.ownerNumber) {
     try {
-      ownerLid = await sock.signalRepository?.lidMapping?.getLIDForPN(
+      ownerLid = await sock.signalRepository?.lidMapping?.getLIDForPN?.(
         config.ownerNumber + '@s.whatsapp.net'
       );
     } catch (error) {
@@ -60,34 +61,53 @@ async function resolveSenderIdentity(sock, message) {
 }
 
 export async function handleMessage({ sock, message, plugins }) {
-  if (!message?.message || message.key?.fromMe) return;
-  const jid = message.key.remoteJid;
+  if (!message?.message) return;
+
+  const jid = message.key?.remoteJid;
   if (!jid || jid === 'status@broadcast' || jid.endsWith('@g.us')) return;
 
-  const identity = await resolveSenderIdentity(sock, message);
-  const { sender, isOwner } = identity;
   const parsed = parseCommand(getText(message));
   if (!parsed) return;
 
-  if (!sender && !isOwner) {
-    logger.debug(
-      { remoteJid: jid, participant: message.key.participant },
-      'Sender phone number is not available from this LID mapping; owner-only command denied'
-    );
+  let identity;
+  if (message.key?.fromMe) {
+    // This is a self-bot: commands are intentionally sent to the account's
+    // own "message yourself" chat. Do not accept fromMe commands in other chats.
+    if (!isOwnerSelfChat({ sock, jid, ownerNumber: config.ownerNumber })) {
+      logger.debug({ remoteJid: jid }, 'Ignored an outgoing command outside the owner self-chat');
+      return;
+    }
+    identity = { sender: config.ownerNumber, isOwner: true };
+  } else {
+    identity = await resolveSenderIdentity(sock, message);
   }
 
-  const reply = async value => sock.sendMessage(jid, { text: String(value) }, { quoted: message });
+  const { sender, isOwner } = identity;
   if (!isOwner) {
-    await reply('Perintah ini hanya tersedia untuk pemilik bot.');
+    logger.debug(
+      { remoteJid: jid, sender: sender || 'unresolved' },
+      'Ignored a command not sent by the configured owner'
+    );
     return;
   }
 
   const plugin = plugins.get(parsed.command);
   if (!plugin) return;
+
+  const reply = async value =>
+    sock.sendMessage(jid, { text: String(value) }, { quoted: message });
+
   try {
     await plugin.execute({
-      sock, message, jid, sender, args: parsed.args,
-      rawArgs: parsed.rawArgs, command: parsed.command, reply, config
+      sock,
+      message,
+      jid,
+      sender,
+      args: parsed.args,
+      rawArgs: parsed.rawArgs,
+      command: parsed.command,
+      reply,
+      config
     });
   } catch (error) {
     logger.error({ command: parsed.command, err: error }, 'Command failed');
@@ -102,19 +122,25 @@ export async function publishFromMessage({ sock, message, reply, caption, type }
     await reply('Lampirkan media atau balas pesan media dengan perintah ' + command + ' <caption>.');
     return;
   }
+
   const media = await downloadWhatsAppMedia(sock, mediaMessage);
   try {
     if (type === 'reel' && !media.isVideo) throw new Error('Perintah .igreel membutuhkan video.');
-    if (type === 'image' && media.isVideo) throw new Error('Perintah .igpost membutuhkan gambar. Gunakan .igreel untuk video.');
-    if (type === 'reel' && !media.mime.includes('mp4')) throw new Error('Video untuk Reel harus berupa MP4.');
+    if (type === 'image' && media.isVideo) {
+      throw new Error('Perintah .igpost membutuhkan gambar. Gunakan .igreel untuk video.');
+    }
+    if (type === 'reel' && !media.mime.includes('mp4')) {
+      throw new Error('Video untuk Reel harus berupa MP4.');
+    }
+
     await reply('Media diterima. Menghubungkan ke Instagram dengan login password dan sesi lokal...');
     const result = type === 'reel'
       ? await publishReel({ filePath: media.filePath, caption })
       : await publishImage({ filePath: media.filePath, caption });
-    const typeLabel = type === 'reel' ? 'Instagram Reel' : 'Feed image';
+
     await reply([
       'Publikasi berhasil.',
-      'Jenis: ' + typeLabel,
+      'Jenis: ' + (type === 'reel' ? 'Instagram Reel' : 'Feed image'),
       'Media ID: ' + result.media_id,
       result.url ? 'URL: ' + result.url : ''
     ].filter(Boolean).join('\n'));

@@ -64,7 +64,9 @@ npm install
 
 Do not copy `.env.example` over `.env` during updates. If new configuration keys are added, compare the example with your local file and add only missing keys manually.
 
-## WhatsApp pairing and session recovery
+## WhatsApp browser identity and pairing
+
+The socket advertises a Chrome web-browser identity with `Browsers.ubuntu('Chrome')` and keeps `syncFullHistory: false`. It does not advertise a Desktop/Postman client identity. This matches the browser-style configuration that has been reported to emit the QR/pairing event reliably in recent Baileys connection reports.
 
 On a first run, the bot waits for Baileys to emit the `qr` field in `connection.update`, then requests a pairing code. Enter it on the phone:
 
@@ -86,6 +88,18 @@ npm start
 ```
 
 This command assumes `SESSION_DIR=./session`. If you configured another `SESSION_DIR`, replace `session` with that exact directory. The old session is retained as a backup. A fresh pairing attempt may still be rejected by WhatsApp due to upstream protocol, account, or rate-limit conditions; resetting local credentials cannot fix a server-side Baileys issue.
+
+## PN JID and LID handling
+
+Baileys 7.x may deliver a sender as a Linked Identity JID ending in `@lid`, rather than a phone-number JID ending in `@s.whatsapp.net`. A LID is an opaque identifier, not an encoded phone number. The bot therefore does not extract digits from the LID and pretend they are a phone number.
+
+For sender/owner checks, the handler:
+1. Uses `participantAlt` or `remoteJidAlt` when Baileys supplies the alternate PN JID.
+2. Otherwise asks `sock.signalRepository.lidMapping.getPNForLID()` for a previously learned mapping.
+3. Also checks the cached owner PN → LID mapping via `getLIDForPN()`.
+4. Keeps the original `remoteJid` for replies, so messages are sent to the actual conversation JID.
+
+The reverse LID → PN lookup is only possible when Baileys has already learned and cached the mapping. WhatsApp does not provide a general lookup that can reveal the phone number behind every unknown LID. If no mapping exists, the phone number remains unavailable; owner-only commands fail closed rather than treating the LID's numeric component as a phone number.
 
 ## First Instagram login
 1. Make sure local `.env` contains your own `IG_USERNAME` and `IG_PASSWORD`.
@@ -134,6 +148,7 @@ npm run check:python
 
 ## Known limitations
 - Baileys relies on an unofficial WhatsApp Web protocol and can be affected by upstream protocol or account-side changes.
+- Reverse LID → PN resolution is limited to mappings Baileys has previously cached.
 - Private API behavior is not stable and can break when Instagram changes its app protocol.
 - Login challenge and 2FA behavior depends on the account-specific security flow. Some challenges must be completed manually in the official app.
 - No carousel, scheduling queue, multi-account support, or public dashboard in this release.

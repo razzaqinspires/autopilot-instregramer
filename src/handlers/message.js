@@ -24,13 +24,11 @@ async function resolveSenderIdentity(sock, message) {
   const alternateJid = key.participantAlt || key.remoteJidAlt || null;
   const candidates = [primaryJid, alternateJid].filter(Boolean).map(normalizeJid);
 
-  // Baileys 7.x may deliver a LID as the primary JID. Prefer the explicit
-  // alternate PN supplied by MessageKey when it exists.
+  // Prefer the alternate PN JID supplied by Baileys when the primary is a LID.
   let phoneJid = candidates.find(isPhoneNumberJid) || null;
 
-  // Otherwise resolve only through Baileys' locally learned PN↔LID mapping.
-  // A LID is opaque; its numeric portion is NOT a phone number.
-  if (!phoneJid && primaryJid?.endsWith('@lid')) {
+  // A LID is opaque; never treat its numeric portion as a phone number.
+  if (!phoneJid && primaryJid && primaryJid.endsWith('@lid')) {
     try {
       phoneJid = await sock.signalRepository?.lidMapping?.getPNForLID(normalizeJid(primaryJid));
     } catch (error) {
@@ -41,12 +39,11 @@ async function resolveSenderIdentity(sock, message) {
   const sender = phoneNumberFromJid(phoneJid);
   let ownerLid = null;
 
-  // Also support owner messages delivered as LID when the owner mapping
-  // has already been learned and stored by Baileys.
+  // Check the cached owner PN → LID mapping as a second owner-identification path.
   if (config.ownerNumber) {
     try {
       ownerLid = await sock.signalRepository?.lidMapping?.getLIDForPN(
-        \`${config.ownerNumber}@s.whatsapp.net\`
+        config.ownerNumber + '@s.whatsapp.net'
       );
     } catch (error) {
       logger.debug({ err: error }, 'Could not resolve owner PN to LID');
@@ -94,14 +91,15 @@ export async function handleMessage({ sock, message, plugins }) {
     });
   } catch (error) {
     logger.error({ command: parsed.command, err: error }, 'Command failed');
-    await reply(\`Gagal menjalankan perintah: \${error.message}\`);
+    await reply('Gagal menjalankan perintah: ' + error.message);
   }
 }
 
 export async function publishFromMessage({ sock, message, reply, caption, type }) {
   const mediaMessage = getMediaMessage(message);
   if (!mediaMessage) {
-    await reply(\`Lampirkan media atau balas pesan media dengan perintah \${type === 'reel' ? '.igreel' : '.igpost'} <caption>.\`);
+    const command = type === 'reel' ? '.igreel' : '.igpost';
+    await reply('Lampirkan media atau balas pesan media dengan perintah ' + command + ' <caption>.');
     return;
   }
   const media = await downloadWhatsAppMedia(sock, mediaMessage);
@@ -113,11 +111,12 @@ export async function publishFromMessage({ sock, message, reply, caption, type }
     const result = type === 'reel'
       ? await publishReel({ filePath: media.filePath, caption })
       : await publishImage({ filePath: media.filePath, caption });
+    const typeLabel = type === 'reel' ? 'Instagram Reel' : 'Feed image';
     await reply([
       'Publikasi berhasil.',
-      \`Jenis: \${type === 'reel' ? 'Instagram Reel' : 'Feed image'}\`,
-      \`Media ID: \${result.media_id}\`,
-      result.url ? \`URL: \${result.url}\` : ''
+      'Jenis: ' + typeLabel,
+      'Media ID: ' + result.media_id,
+      result.url ? 'URL: ' + result.url : ''
     ].filter(Boolean).join('\n'));
   } finally {
     await media.cleanup();

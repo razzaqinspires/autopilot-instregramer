@@ -1,20 +1,24 @@
 {
   "name": "autopilot-instregramer",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
-  "description": "WhatsApp-controlled Instagram publisher using a Python private-API bridge",
-  "engines": { "node": ">=20.0.0" },
+  "description": "WhatsApp self-bot for Instagram publishing through a local Python private-API bridge",
+  "engines": {
+    "node": ">=20.0.0"
+  },
   "scripts": {
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
-    "check": "node --check src/index.js && node --check src/whatsapp.js && node --check src/handlers/message.js && node --check src/lib/instagram.js && node --check src/lib/media.js && node --check src/lib/message.js && node --check src/lib/plugin-loader.js",
-    "check:python": "python3 -m compileall -q python"
+    "check": "node --check src/index.js && node --check src/whatsapp.js && node --check src/config.js && node --check src/handlers/message.js && node --check src/lib/owner.js && node --check src/lib/instagram.js && node --check src/lib/media.js && node --check src/lib/message.js && node --check src/lib/plugin-loader.js && node --check plugins/general.js && node --check plugins/help.js && node --check plugins/instagram.js && node --check test/owner-self-chat.test.js",
+    "test": "node --test",
+    "check:python": "python3 -m compileall -q python",
+    "check:all": "npm run check && npm test && npm run check:python"
   },
   "dependencies": {
-    "@whiskeysockets/baileys": "^7.1.0",
+    "@whiskeysockets/baileys": "7.1.1",
     "dotenv": "^16.6.1",
     "pino": "^9.9.0",
-    "@hapi/boom": "^10.0.1"
+    "qrcode-terminal": "0.12.0"
   }
 }

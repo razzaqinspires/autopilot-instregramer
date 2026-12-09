@@ -3,11 +3,13 @@ import { logger } from './lib/logger.js';
 import { startWhatsApp } from './whatsapp.js';
 import { initializeRuntimeConfig } from './lib/runtime-config.js';
 import { startScheduler, stopScheduler } from './lib/scheduler.js';
+import { startAutopilot, stopAutopilot } from './lib/autopilot.js';
 
 try {
   validateConfig();
   const runtimeConfig = await initializeRuntimeConfig();
   await startScheduler();
+  await startAutopilot();
   logger.info({
     bot: config.botName,
     prefixes: config.prefixes,
@@ -20,6 +22,7 @@ try {
 
   const shutdown = async signal => {
     logger.info({ signal }, 'Shutting down Autopilot');
+    await stopAutopilot();
     await stopScheduler();
     process.exit(0);
   };

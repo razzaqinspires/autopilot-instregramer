@@ -20,8 +20,8 @@ const DEFAULTS = Object.freeze({
   maxDailyPosts: MAX_DAILY_POSTS,
   immediateFirst: true,
   firstImmediatePending: true,
-  watermarkUsername: '',
-  fontFile: '',
+  watermarkUsername: (process.env.AUTOPILOT_WATERMARK_USERNAME || '').replace(/^@/, '').trim(),
+  fontFile: process.env.AUTOPILOT_FONT_FILE || '',
   seenSourceIds: [],
   lastScanAt: null,
   updatedAt: null

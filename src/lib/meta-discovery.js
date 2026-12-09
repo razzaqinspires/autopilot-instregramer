@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 const ROOT = path.resolve('./data/autopilot');
 const FILE = path.join(ROOT, 'discovery.json');
 const API_VERSION = process.env.META_GRAPH_VERSION || 'v27.0';
-const API_BASE = (process.env.META_GRAPH_BASE_URL || 'https://graph.facebook.com').replace(/\\/$/, '');
+const API_BASE = (process.env.META_GRAPH_BASE_URL || 'https://graph.facebook.com').replace(/\/+$/, '');
 const MAX_NEW_HASHTAGS_PER_WEEK = 30;
 const HASHTAGS_PER_CYCLE = 5;
 

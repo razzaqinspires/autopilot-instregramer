@@ -3,6 +3,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { enqueuePost, listPosts } from './scheduler.js';
 import { renderWatermarkedVideo } from './video-editor.js';
+import { getZonedParts, getLocalDateKey, selectNextPostingSlot, hasLockedHashtagMatch, validateContentRights } from './autopilot-policy.js';
 import { logger } from './logger.js';
 
 const ROOT = path.resolve('./data/autopilot');
@@ -89,65 +90,6 @@ async function initialize() {
   initialized = true;
 }
 
-function localParts(date, timezone) {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit',
-    hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
-  }).formatToParts(date);
-  const value = Object.fromEntries(parts.map(part => [part.type, part.value]));
-  return { year: Number(value.year), month: Number(value.month), day: Number(value.day), hour: Number(value.hour), minute: Number(value.minute) };
-}
-
-function dateKey(date, timezone) {
-  const p = localParts(date, timezone);
-  return [p.year, String(p.month).padStart(2, '0'), String(p.day).padStart(2, '0')].join('-');
-}
-
-function zonedTimeToUtc(year, month, day, hour, minute, timezone) {
-  const target = Date.UTC(year, month - 1, day, hour, minute);
-  let guess = target;
-  for (let i = 0; i < 3; i += 1) {
-    const p = localParts(new Date(guess), timezone);
-    const represented = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute);
-    guess += target - represented;
-  }
-  return new Date(guess);
-}
-
-function shiftDate(year, month, day, amount) {
-  const date = new Date(Date.UTC(year, month - 1, day + amount));
-  return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate() };
-}
-
-function activeJobsForDate(jobs, key, timezone) {
-  return jobs.filter(job => ['queued', 'publishing', 'published'].includes(job.status) &&
-    dateKey(new Date(job.status === 'published' && job.publishedAt ? job.publishedAt : job.scheduledAt), timezone) === key);
-}
-
-function nextSlot(now, jobs) {
-  const today = localParts(now, state.timezone);
-  for (let dayOffset = 0; dayOffset < 45; dayOffset += 1) {
-    const day = shiftDate(today.year, today.month, today.day, dayOffset);
-    const key = [day.year, String(day.month).padStart(2, '0'), String(day.day).padStart(2, '0')].join('-');
-    const daily = activeJobsForDate(jobs, key, state.timezone);
-    if (daily.length >= state.maxDailyPosts) continue;
-    for (const slot of state.slots) {
-      const [hour, minute] = slot.split(':').map(Number);
-      const candidate = zonedTimeToUtc(day.year, day.month, day.day, hour, minute, state.timezone);
-      if (candidate.getTime() < now.getTime() + 60_000) continue;
-      if (daily.some(job => Math.abs(Date.parse(job.scheduledAt) - candidate.getTime()) < 60_000)) continue;
-      return candidate;
-    }
-  }
-  throw new Error('No available autopilot slot found in the next 45 days.');
-}
-
-function matchesLockedHashtags(tags) {
-  if (!state.hashtags.length) return false;
-  const normalized = new Set((Array.isArray(tags) ? tags : []).map(tag => String(tag).replace(/^#/, '').toLowerCase()));
-  return state.hashtags.some(tag => normalized.has(tag));
-}
-
 async function readCandidate(mediaFile) {
   if (path.extname(mediaFile).toLowerCase() !== '.mp4') return null;
   const sidecar = mediaFile.slice(0, -4) + '.json';
@@ -155,9 +97,8 @@ async function readCandidate(mediaFile) {
   try { metadata = JSON.parse(await readFile(sidecar, 'utf8')); } catch { return null; }
   const sourceId = String(metadata.sourceId || '').trim();
   if (!sourceId) return null;
-  if (!['owned', 'licensed'].includes(metadata.rights)) return null;
-  if (metadata.rights === 'licensed' && !String(metadata.licenseProof || '').trim()) return null;
-  if (!matchesLockedHashtags(metadata.hashtags)) return null;
+  if (!validateContentRights(metadata)) return null;
+  if (!hasLockedHashtagMatch(metadata.hashtags, state.hashtags)) return null;
   const details = await stat(mediaFile);
   return { mediaFile, metadata, sourceId, mtimeMs: details.mtimeMs };
 }
@@ -167,12 +108,13 @@ async function scheduleCandidate(candidate) {
   const existing = jobs.find(job => job.sourceId === candidate.sourceId);
   if (existing || state.seenSourceIds.includes(candidate.sourceId)) return null;
 
-  const day = dateKey(new Date(), state.timezone);
-  const todays = activeJobsForDate(jobs, day, state.timezone);
+  const now = new Date();
+  const todays = jobs.filter(job => ['queued', 'publishing', 'published'].includes(job.status) &&
+    getLocalDateKey(new Date(job.status === 'published' && job.publishedAt ? job.publishedAt : job.scheduledAt), state.timezone) === getLocalDateKey(now, state.timezone));
   const immediate = state.immediateFirst && state.firstImmediatePending && todays.length < state.maxDailyPosts;
   const scheduledAt = immediate
     ? new Date(Date.now() + 65_000)
-    : nextSlot(new Date(), jobs);
+    : selectNextPostingSlot({ now, jobs, timezone: state.timezone, slots: state.slots, maxPerDay: state.maxDailyPosts });
 
   const outputPath = path.join(OUTPUT, randomUUID() + '.mp4');
   await renderWatermarkedVideo({

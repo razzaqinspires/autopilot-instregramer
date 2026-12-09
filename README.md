@@ -167,6 +167,8 @@ The project uses the public upstream `subzeroid/instagrapi` release `3.2.26` (MI
 5. The bridge uses the upstream-supported session flow: load saved settings when present, call `Client.login()` to validate or refresh the session, then persist with `dump_settings()`.
 6. If Instagram requests a supported verification code, set IG_VERIFICATION_CODE locally in .env and retry. Clear the value after successful login.
 
+On Termux/Android, the setup script installs the native `python-pillow` package and adds the Termux User Repository index for Android wheels, following the upstream Termux installation guidance. The virtual environment is created with system-site-package visibility so it can use Termux's Pillow build. The upstream project notes that Android/Termux is not a fully verified platform for every private transport dependency; wheel installation alone does not guarantee runtime compatibility.
+
 If the package is missing, the bridge now returns an actionable dependency error that identifies the interpreter path rather than a raw traceback. Run `npm run check:python-deps` to verify the interpreter, instagrapi, and Pillow without logging in.
 
 Some Instagram challenges must be completed in the official Instagram app. The bot does not bypass those checks. Do not repeatedly retry a failed login.

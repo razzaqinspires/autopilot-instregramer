@@ -70,7 +70,7 @@ export async function discoverHashtagCandidates(hashtags) {
       access_token: token
     });
     for (const item of recent.data || []) {
-      if (!item.id || known.has(String(item.id))) continue;
+      if (!item.id || item.media_type !== 'VIDEO' || known.has(String(item.id))) continue;
       known.add(String(item.id));
       store.candidates.unshift({
         id: String(item.id),

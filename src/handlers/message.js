@@ -10,91 +10,136 @@ const isPhoneNumberJid = jid =>
   typeof jid === 'string' &&
   (jid.endsWith('@s.whatsapp.net') || jid.endsWith('@hosted') || jid.endsWith('@c.us'));
 
-const phoneNumberFromJid = jid => {
-  if (!isPhoneNumberJid(jid)) return null;
-  const localPart = jid.slice(0, jid.indexOf('@')).split(':')[0];
-  const number = localPart.replace(/\D/g, '');
-  return number || null;
-};
-
 const normalizeJid = value =>
   typeof value === 'string' ? value.replace(/:\d+(?=@)/, '') : value;
+
+const cropJid = value => {
+  if (typeof value !== 'string' || !value) return 'unknown';
+  return value.split('@')[0].split(':')[0] || 'unknown';
+};
+
+const phoneNumberFromJid = jid => {
+  if (!isPhoneNumberJid(jid)) return null;
+  const number = cropJid(jid).replace(/\D/g, '');
+  return number || null;
+};
 
 async function resolveSenderIdentity(sock, message) {
   const key = message.key || {};
   const primaryJid = key.participant || key.remoteJid || null;
   const alternateJid = key.participantAlt || key.remoteJidAlt || null;
   const candidates = [primaryJid, alternateJid].filter(Boolean).map(normalizeJid);
-
-  // Prefer the alternate PN JID supplied by Baileys when the primary is a LID.
   let phoneJid = candidates.find(isPhoneNumberJid) || null;
 
-  // A LID is opaque; never treat its numeric portion as a phone number.
-  if (!phoneJid && primaryJid && primaryJid.endsWith('@lid')) {
+  if (!phoneJid && primaryJid?.endsWith('@lid')) {
     try {
       phoneJid = await sock.signalRepository?.lidMapping?.getPNForLID?.(normalizeJid(primaryJid));
     } catch (error) {
-      logger.debug({ err: error, lid: primaryJid }, 'Could not resolve sender LID to PN');
+      logger.debug({ err: error }, 'Sender phone mapping unavailable');
     }
   }
 
   const sender = phoneNumberFromJid(phoneJid);
   let ownerLid = null;
-
-  // Check the cached owner PN → LID mapping as a second owner-identification path.
   if (config.ownerNumber) {
     try {
       ownerLid = await sock.signalRepository?.lidMapping?.getLIDForPN?.(
         config.ownerNumber + '@s.whatsapp.net'
       );
     } catch (error) {
-      logger.debug({ err: error }, 'Could not resolve owner PN to LID');
+      logger.debug({ err: error }, 'Owner phone mapping unavailable');
     }
   }
 
+  const accountPhone = phoneNumberFromJid(sock?.user?.id);
+  const isOwner = sender === config.ownerNumber ||
+    Boolean(ownerLid && candidates.includes(normalizeJid(ownerLid))) ||
+    Boolean(message.key?.fromMe && accountPhone === config.ownerNumber);
+
+  return { primaryJid, alternateJid, sender: sender || (message.key?.fromMe ? config.ownerNumber : null), isOwner };
+}
+
+async function getCommandContext(sock, message, jid) {
+  const isGroup = jid.endsWith('@g.us');
+  let groupMetadata = null;
+  if (isGroup) {
+    try {
+      groupMetadata = await sock.groupMetadata(jid);
+    } catch (error) {
+      logger.debug({ err: error, groupId: cropJid(jid) }, 'Group metadata lookup failed');
+    }
+  }
+
+  const identity = await resolveSenderIdentity(sock, message);
+  const senderName = message.pushName
+    || groupMetadata?.participants?.find(participant =>
+      [participant.id, participant.phoneNumber, participant.lid].filter(Boolean)
+        .some(value => normalizeJid(value) === normalizeJid(message.key?.participant))
+    )?.name
+    || (message.key?.fromMe ? sock.user?.name : null)
+    || 'Unknown user';
+
   return {
-    primaryJid,
-    alternateJid,
-    sender,
-    isOwner: sender === config.ownerNumber ||
-      Boolean(ownerLid && candidates.includes(normalizeJid(ownerLid)))
+    ...identity,
+    isGroup,
+    groupName: groupMetadata?.subject || 'Unknown group',
+    groupId: isGroup ? cropJid(jid) : null,
+    senderName
   };
+}
+
+function logCommand(context, parsed, jid) {
+  const details = {
+    scope: context.isGroup ? 'GROUP' : 'PRIVATE',
+    chatId: context.isGroup ? context.groupId : cropJid(jid),
+    sender: context.senderName,
+    number: context.sender || 'unresolved',
+    command: parsed.command
+  };
+  if (context.isGroup) details.group = context.groupName;
+  logger.info(details, context.isGroup ? 'Group command received' : 'Private command received');
 }
 
 export async function handleMessage({ sock, message, plugins }) {
   if (!message?.message) return;
 
   const jid = message.key?.remoteJid;
-  if (!jid || jid === 'status@broadcast' || jid.endsWith('@g.us')) return;
+  if (!jid || jid === 'status@broadcast') return;
 
   const parsed = parseCommand(getText(message));
+  // Ordinary chat messages are intentionally not logged or processed.
   if (!parsed) return;
 
-  let identity;
-  if (message.key?.fromMe) {
-    // This is a self-bot: commands are intentionally sent to the account's
-    // own "message yourself" chat. Do not accept fromMe commands in other chats.
-    if (!isOwnerSelfChat({ sock, jid, ownerNumber: config.ownerNumber })) {
-      logger.debug({ remoteJid: jid }, 'Ignored an outgoing command outside the owner self-chat');
-      return;
-    }
-    identity = { sender: config.ownerNumber, isOwner: true };
-  } else {
-    identity = await resolveSenderIdentity(sock, message);
+  const context = await getCommandContext(sock, message, jid);
+  logCommand(context, parsed, jid);
+
+  if (!context.isOwner) {
+    logger.warn({
+      scope: context.isGroup ? 'GROUP' : 'PRIVATE',
+      command: parsed.command,
+      sender: context.senderName,
+      number: context.sender || 'unresolved'
+    }, 'Unauthorized command ignored');
+    return;
   }
 
-  const { sender, isOwner } = identity;
-  if (!isOwner) {
-    logger.debug(
-      { remoteJid: jid, sender: sender || 'unresolved' },
-      'Ignored a command not sent by the configured owner'
-    );
+  // fromMe is valid only for the account's own private self-chat or a group
+  // message authored by the linked owner account.
+  if (message.key?.fromMe && !context.isGroup &&
+      !isOwnerSelfChat({ sock, jid, ownerNumber: config.ownerNumber })) {
+    logger.warn({ command: parsed.command, chatId: cropJid(jid) }, 'Outgoing command outside owner self-chat ignored');
+    return;
+  }
+
+  if (message.key?.fromMe && context.isGroup && phoneNumberFromJid(sock?.user?.id) !== config.ownerNumber) {
+    logger.warn({ command: parsed.command, groupId: cropJid(jid) }, 'Outgoing group command rejected: account mismatch');
     return;
   }
 
   const runtimeConfig = getRuntimeConfig();
   if (
     message.key?.fromMe &&
+    !context.isGroup &&
     !isSelfAccessCommandAllowed(runtimeConfig.selfAccessEnabled, parsed.command)
   ) {
     const reply = async value =>
@@ -104,7 +149,10 @@ export async function handleMessage({ sock, message, plugins }) {
   }
 
   const plugin = plugins.get(parsed.command);
-  if (!plugin) return;
+  if (!plugin) {
+    logger.warn({ command: parsed.command, scope: context.isGroup ? 'GROUP' : 'PRIVATE' }, 'Unknown command');
+    return;
+  }
 
   const reply = async value =>
     sock.sendMessage(jid, { text: String(value) }, { quoted: message });
@@ -114,13 +162,14 @@ export async function handleMessage({ sock, message, plugins }) {
       sock,
       message,
       jid,
-      sender,
+      sender: context.sender,
       args: parsed.args,
       rawArgs: parsed.rawArgs,
       command: parsed.command,
       reply,
       config
     });
+    logger.info({ command: parsed.command, scope: context.isGroup ? 'GROUP' : 'PRIVATE' }, 'Command completed');
   } catch (error) {
     logger.error({ command: parsed.command, err: error }, 'Command failed');
     await reply('Gagal menjalankan perintah: ' + error.message);

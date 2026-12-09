@@ -9,8 +9,6 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from instagrapi import Client
-from PIL import Image, ImageOps
 
 
 def emit(payload: dict[str, Any], exit_code: int = 0) -> None:
@@ -19,7 +17,17 @@ def emit(payload: dict[str, Any], exit_code: int = 0) -> None:
     raise SystemExit(exit_code)
 
 
-def get_client() -> Client:
+def get_client():
+    try:
+        from instagrapi import Client
+    except ModuleNotFoundError as exc:
+        if exc.name == "instagrapi":
+            raise RuntimeError(
+                "Python package 'instagrapi' is missing for interpreter "
+                f"{sys.executable}. Run 'npm run setup:python' from the project directory."
+            ) from exc
+        raise
+
     username = os.environ.get("IG_USERNAME", "").strip()
     password = os.environ.get("IG_PASSWORD", "")
     if not username or not password:
@@ -60,6 +68,16 @@ def normalize_photo(source: Path) -> tuple[Path, Path | None]:
     os.close(fd)
     target = Path(name)
     try:
+        try:
+            from PIL import Image, ImageOps
+        except ModuleNotFoundError as exc:
+            if exc.name == "PIL":
+                raise RuntimeError(
+                    "Python package 'Pillow' is missing for interpreter "
+                    f"{sys.executable}. Run 'npm run setup:python' from the project directory."
+                ) from exc
+            raise
+
         with Image.open(source) as image:
             image = ImageOps.exif_transpose(image).convert("RGB")
             image.save(target, format="JPEG", quality=95, optimize=True)

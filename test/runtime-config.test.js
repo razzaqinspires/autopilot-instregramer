@@ -57,6 +57,6 @@ test('self-access setter rejects non-boolean values', async () => {
   await withTempStore(async filePath => {
     const store = createRuntimeConfigStore(filePath);
     await store.initialize();
-    await assert.rejects(() => store.setSelfAccessEnabled('yes'), TypeError);
+    assert.throws(() => store.setSelfAccessEnabled('yes'), TypeError);
   });
 });

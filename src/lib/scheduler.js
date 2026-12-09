@@ -60,12 +60,15 @@ function requireReady() {
   if (!initialized) throw new Error('Publishing scheduler has not initialized.');
 }
 
-export async function enqueuePost({ sourcePath, type, caption, scheduledAt }) {
+export async function enqueuePost({ sourcePath, type, caption, scheduledAt, sourceId = null }) {
   requireReady();
   const when = new Date(scheduledAt);
   if (!Number.isFinite(when.getTime())) throw new Error('Invalid schedule date. Use ISO-8601 with timezone, e.g. 2026-12-10T09:00:00+07:00.');
   if (when.getTime() < Date.now() + 60_000) throw new Error('Schedule must be at least 1 minute in the future.');
   if (!['image', 'reel'].includes(type)) throw new Error('Post type must be image or reel.');
+  if (sourceId && jobs.some(job => job.sourceId === String(sourceId))) {
+    throw new Error('This source ID already exists in the publishing checkpoint: ' + String(sourceId));
+  }
   if (jobs.filter(job => ['queued', 'retrying', 'publishing'].includes(job.status)).length >= MAX_JOBS) {
     throw new Error('Queue capacity reached (' + MAX_JOBS + ' active jobs).');
   }
@@ -81,6 +84,7 @@ export async function enqueuePost({ sourcePath, type, caption, scheduledAt }) {
   await chmod(mediaPath, 0o600).catch(() => {});
   const job = {
     id, type, caption: String(caption || '').slice(0, 2200),
+    sourceId: sourceId ? String(sourceId) : null,
     mediaPath, scheduledAt: when.toISOString(), status: 'queued',
     attempts: 0, createdAt: new Date().toISOString(), lastError: null
   };

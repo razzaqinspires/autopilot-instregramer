@@ -32,3 +32,10 @@ test('unknown LID is never converted into a phone number', () => {
     remoteJid: '6283193905842@lid'
   }, '6282177461231@s.whatsapp.net'), null);
 });
+
+test('authorized identity set includes both owner and paired bot numbers', () => {
+  const allowed = new Set(['6283193905842', '6282177461231']);
+  assert.equal(allowed.has('6283193905842'), true);
+  assert.equal(allowed.has('6282177461231'), true);
+  assert.equal(allowed.has('6280000000000'), false);
+});

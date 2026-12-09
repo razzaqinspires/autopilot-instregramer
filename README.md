@@ -52,7 +52,7 @@ nvim .env
 Set these values in .env:
 
 ```dotenv
-OWNER_NUMBER=your_whatsapp_number_in_international_digits
+OWNER_NUMBER=your_owner_whatsapp_number_in_international_digits
 PAIRING_NUMBER=the_whatsapp_account_to_link_in_international_digits
 WHATSAPP_AUTH_MODE=pairing
 IG_USERNAME=your_own_instagram_username
@@ -62,7 +62,7 @@ IG_SESSION_FILE=./data/private/instagram-session.json
 PYTHON_BIN=python3
 ```
 
-For an Indonesian number, use 62 plus the mobile number without the leading 0, spaces, or +. A number beginning 08... should be entered as 628.... OWNER_NUMBER and PAIRING_NUMBER must each resolve to 8–15 digits. If both accounts are the same (the normal self-bot setup), set both to the same number. An empty PAIRING_NUMBER falls back to OWNER_NUMBER.
+For an Indonesian number, use 62 plus the mobile number without the leading 0, spaces, or +. A number beginning 08... should be entered as 628.... OWNER_NUMBER and PAIRING_NUMBER must each resolve to 8–15 digits. OWNER_NUMBER and PAIRING_NUMBER may be different. Both numbers are authorized to run owner commands: OWNER_NUMBER is the external controller, while PAIRING_NUMBER is the WhatsApp account linked to the bot. Any other number is rejected. If both roles use one account, set both values to the same number. An empty PAIRING_NUMBER falls back to OWNER_NUMBER.
 
 WHATSAPP_AUTH_MODE accepts:
 - pairing — prints an 8-character phone-number pairing code (default).
@@ -104,9 +104,9 @@ If you configured another SESSION_DIR, move that exact directory instead. A fres
 
 This project pairs the owner's own WhatsApp account as the bot. Send commands to the account's own Message yourself / Pesan ke diri sendiri chat, not to another contact.
 
-The message handler accepts owner commands from the private self-chat and from groups. Private outgoing commands must target the logged-in account's own PN/LID self-chat. In groups, commands are accepted only when the sender resolves to the configured owner. All other senders are rejected.
+The message handler accepts commands from exactly two configured identities: OWNER_NUMBER (external owner/controller) and PAIRING_NUMBER (the linked bot account). Both are authorized in private chats and groups. Private outgoing commands marked fromMe=true are attributed to the linked account, and must target that account's own PN/LID self-chat. Incoming commands from OWNER_NUMBER are accepted when sent to the linked bot account. All other senders are rejected.
 
-A message sent by you from your own phone to your own self-chat is marked fromMe=true on the linked device. The handler must allow this exact self-chat or the bot will ignore every command.
+A message sent from the linked account to its own self-chat is marked fromMe=true on the linked device. The handler validates that destination against PAIRING_NUMBER, not OWNER_NUMBER, so the two configured roles can be different.
 
 ## Console logging v0.5.0
 

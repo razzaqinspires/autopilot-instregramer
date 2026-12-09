@@ -1,6 +1,6 @@
 # AUTOPILOT INSTREGRAMER
 
-**Current release: 0.7.1** — persistent hashtag-filtered autopilot intake, source-ID checkpoints, adaptive watermark rendering, and a three-post daily scheduler.
+**Current release: 0.7.3** — persistent hashtag-filtered autopilot intake, source-ID checkpoints, adaptive watermark rendering, and a three-post daily scheduler.
 
 WhatsApp self-bot for publishing Instagram feed images and Reels. Version 0.6.1 adds reproducible Python environment setup and interpreter detection for the Instagram bridge; version 0.6.0 introduced the persistent, owner-controlled publishing queue.
 
@@ -167,6 +167,9 @@ For incoming sender checks, the handler:
 A reverse LID → phone-number lookup is only possible when Baileys has learned and cached the mapping. If no mapping is available, the bot fails closed. Self-chat commands use the logged-in account's own JID/LID identity and do not treat a LID as a phone number.
 
 ## Instagram login
+
+The bridge pins `instagrapi==3.2.26`. When restoring an existing session, it calls `load_settings(..., override_app_version=True)` to migrate the app version, version code and Bloks hash to the installed library's supported profile while retaining the saved device identity and session data. After pulling code, run `npm run setup:python` so the Termux `.venv` actually receives the pinned dependency update. A `ClientNeedsUpgradeError` is not proof that the password is wrong; if it persists after one update/retry, stop retrying and review the account in the official Instagram app.
+
 
 The project uses the public upstream `subzeroid/instagrapi` release `3.2.26` (MIT; repository: https://github.com/subzeroid/instagrapi). The integration uses its documented `Client`, `load_settings()`, `login()`, and `dump_settings()` interfaces; the upstream library remains an installed dependency rather than a copied or vendored fork. Upstream installation requires Python 3.11 or newer.
 

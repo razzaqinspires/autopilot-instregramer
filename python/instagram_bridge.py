@@ -42,7 +42,9 @@ def get_client():
     client = Client()
     if session_file.is_file():
         try:
-            client.load_settings(session_file)
+            # Refresh only the app protocol profile (app version, build code,
+            # and Bloks hash) while retaining the saved device/session identity.
+            client.load_settings(session_file, override_app_version=True)
         except Exception as exc:
             print(f"Saved session could not be loaded ({type(exc).__name__}); trying password login.", file=sys.stderr)
 
@@ -93,7 +95,15 @@ def main() -> None:
         client = get_client()
 
         if action == "status":
-            emit({"ok": True, "username": client.username, "user_id": str(client.user_id), "session_saved": True})
+            from importlib.metadata import version as package_version
+            emit({
+                "ok": True,
+                "username": client.username,
+                "user_id": str(client.user_id),
+                "session_saved": True,
+                "instagrapi_version": package_version("instagrapi"),
+                "app_version": client.device_settings.get("app_version"),
+            })
 
         media_path = Path(str(request.get("media_path", ""))).expanduser().resolve()
         caption = str(request.get("caption", ""))
@@ -129,7 +139,25 @@ def main() -> None:
     except Exception as exc:
         password = os.environ.get("IG_PASSWORD", "")
         message = str(exc).replace(password, "[REDACTED]") if password else str(exc)
-        emit({"ok": False, "error_type": type(exc).__name__, "error": message[:700]}, 1)
+        try:
+            from importlib.metadata import version as package_version
+            installed_version = package_version("instagrapi")
+        except Exception:
+            installed_version = "unknown"
+        hint = None
+        if type(exc).__name__ == "ClientNeedsUpgradeError":
+            hint = (
+                "Run npm run setup:python to update the isolated Python environment. "
+                "Retry login only once after updating; if it persists, stop retries "
+                "and review account security in the official Instagram app."
+            )
+        emit({
+            "ok": False,
+            "error_type": type(exc).__name__,
+            "error": message[:700],
+            "instagrapi_version": installed_version,
+            "recovery_hint": hint,
+        }, 1)
 
 
 if __name__ == "__main__":

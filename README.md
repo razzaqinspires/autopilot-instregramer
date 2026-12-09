@@ -1,6 +1,14 @@
 # AUTOPILOT INSTREGRAMER
 
-WhatsApp self-bot for publishing Instagram feed images and Reels. Version 0.6.0 adds a persistent, owner-controlled publishing queue on top of Baileys 7.1.1 for WhatsApp and a local Python bridge with instagrapi password login.
+WhatsApp self-bot for publishing Instagram feed images and Reels. Version 0.6.1 adds reproducible Python environment setup and interpreter detection for the Instagram bridge; version 0.6.0 introduced the persistent, owner-controlled publishing queue.
+
+## Release 0.6.1
+
+- Pin the maintained upstream `instagrapi` dependency to 3.2.26.
+- Add `npm run setup:python` and `npm run check:python-deps`.
+- Prefer the project `.venv` when the configured interpreter is the generic `python3` default.
+- Return structured setup guidance when `instagrapi` or Pillow is missing instead of an uncaught import traceback.
+- Add Termux-specific installation for native Pillow and Android dependency wheels.
 
 ## Stack
 

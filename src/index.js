@@ -2,10 +2,12 @@ import { validateConfig, config } from './config.js';
 import { logger } from './lib/logger.js';
 import { startWhatsApp } from './whatsapp.js';
 import { initializeRuntimeConfig } from './lib/runtime-config.js';
+import { startScheduler, stopScheduler } from './lib/scheduler.js';
 
 try {
   validateConfig();
   const runtimeConfig = await initializeRuntimeConfig();
+  await startScheduler();
   logger.info({
     bot: config.botName,
     prefixes: config.prefixes,
@@ -15,6 +17,13 @@ try {
     pairingNumberLastFour: config.pairingNumber.slice(-4)
   }, 'Starting Autopilot Instregramer');
 
+  const shutdown = async signal => {
+    logger.info({ signal }, 'Shutting down Autopilot');
+    await stopScheduler();
+    process.exit(0);
+  };
+  process.once('SIGINT', () => shutdown('SIGINT'));
+  process.once('SIGTERM', () => shutdown('SIGTERM'));
   await startWhatsApp();
 } catch (error) {
   logger.fatal({ err: error }, 'Autopilot startup failed');

@@ -1,6 +1,6 @@
 # AUTOPILOT INSTREGRAMER
 
-WhatsApp self-bot for publishing Instagram feed images and Reels. Version 0.5.1 uses Baileys 7.1.1 for WhatsApp and a local Python bridge with instagrapi password login.
+WhatsApp self-bot for publishing Instagram feed images and Reels. Version 0.6.0 adds a persistent, owner-controlled publishing queue on top of Baileys 7.1.1 for WhatsApp and a local Python bridge with instagrapi password login.
 
 ## Stack
 
@@ -220,9 +220,35 @@ npm run check:all
 - Reverse LID → phone-number resolution is limited to mappings Baileys has previously cached.
 - instagrapi's private API behavior is not stable and can break when Instagram changes its app protocol.
 - Login challenge and 2FA behavior depends on the account-specific security flow.
-- No carousel, scheduling queue, multi-account support, or public dashboard in this release.
+- Carousel publishing, multi-account support, public dashboard, and automatic content discovery are not implemented yet. Scheduling supports one local account and one media item per job.
 - This is not an official WhatsApp or Meta integration.
 
 ## License
 
 MIT. See LICENSE.
+
+## Instagram Autopilot Queue (v0.6.0)
+
+The owner can schedule a feed image or Reel from WhatsApp. The scheduler runs locally with the bot, persists jobs in `data/queue/jobs.json`, and stores copied media under `data/queue/media/`. Both paths are ignored by Git. A queued job survives process restarts on the same host.
+
+Commands (send as the owner in self-chat or an authorized group):
+
+```text
+.igqueue help
+.igqueue add 2026-12-10T09:00:00+07:00 image Caption text #hashtag
+.igqueue add 2026-12-10T18:30:00+07:00 reel Reel caption #hashtag
+.igqueue list
+.igqueue cancel JOB_ID
+.igqueue retry JOB_ID
+```
+
+Attach the image/video to the `.igqueue add` command, or reply to a media message with the command. Schedule timestamps must include an explicit timezone offset or Z suffix. The scheduler checks every 15 seconds, publishes due jobs serially, and retries failures up to three attempts with a delay. The queue holds at most 100 active jobs. Failed jobs remain visible for inspection; use retry after resolving the underlying login, media, network, or Instagram restriction issue.
+
+Important behavior:
+- Scheduling is not a guarantee that Instagram will accept a post at an exact second. The scheduler starts a due upload on its next polling cycle; upload duration and Instagram processing are outside the bot's control.
+- The host must remain online and the Node process must be running. This is not a cloud scheduler.
+- A job stores a local media copy. Do not manually move or delete files inside `data/queue/`.
+- The bot does not scrape trends, auto-follow, auto-like, mass-comment, or bypass Instagram security checks. Those behaviors are intentionally excluded.
+- This release handles one image or one MP4 Reel per scheduled job. Carousel, Stories, multi-account publishing, approval dashboard, analytics, and auto-generated captions remain future work.
+- Use a conservative posting cadence and comply with Instagram's terms. This private API client is unofficial and may trigger account checkpoints or restrictions.
+

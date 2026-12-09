@@ -25,13 +25,13 @@ export default {
     }
 
     if (['on', 'enable', 'enabled'].includes(action)) {
-      const current = await setSelfAccessEnabled(true);
+      await setSelfAccessEnabled(true);
       await reply('Self-access ENABLED. Konfigurasi berhasil disimpan ke JSON. Bot dapat memproses perintah pada chat dirinya sendiri.');
       return;
     }
 
     if (['off', 'disable', 'disabled'].includes(action)) {
-      const current = await setSelfAccessEnabled(false);
+      await setSelfAccessEnabled(false);
       await reply('Self-access DISABLED. Perintah biasa pada chat dirinya sendiri akan diabaikan. Command .selfaccess tetap aktif agar owner dapat mengaktifkannya kembali.');
       return;
     }

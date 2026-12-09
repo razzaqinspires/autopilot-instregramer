@@ -1,6 +1,6 @@
 # AUTOPILOT INSTREGRAMER
 
-**Current release: 0.7.0** — persistent hashtag-filtered autopilot intake, source-ID checkpoints, adaptive watermark rendering, and a three-post daily scheduler.
+**Current release: 0.7.1** — persistent hashtag-filtered autopilot intake, source-ID checkpoints, adaptive watermark rendering, and a three-post daily scheduler.
 
 WhatsApp self-bot for publishing Instagram feed images and Reels. Version 0.6.1 adds reproducible Python environment setup and interpreter detection for the Instagram bridge; version 0.6.0 introduced the persistent, owner-controlled publishing queue.
 
@@ -183,7 +183,7 @@ If the package is missing, the bridge now returns an actionable dependency error
 
 Some Instagram challenges must be completed in the official Instagram app. The bot does not bypass those checks. Do not repeatedly retry a failed login.
 
-## Instagram Autopilot v0.7.0
+## Instagram Autopilot v0.7.1
 
 The persistent autopilot is controlled from WhatsApp:
 

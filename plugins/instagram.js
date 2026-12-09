@@ -1,5 +1,6 @@
 import { getInstagramStatus, instagramConfigured } from '../src/lib/instagram.js';
 import { publishFromMessage } from '../src/handlers/message.js';
+import { syncAutopilotInstagramIdentity } from '../src/lib/autopilot.js';
 
 export default {
   name: 'instagram-publisher',
@@ -14,7 +15,8 @@ export default {
       }
       await reply('Memvalidasi login Instagram dan memulihkan sesi tersimpan...');
       const status = await getInstagramStatus();
-      await reply(`Login Instagram berhasil.\nUsername: @${status.username}\nUser ID: ${status.user_id}\nSesi lokal: tersimpan.`);
+      const autopilot = await syncAutopilotInstagramIdentity({ username: status.username, userId: status.user_id });
+      await reply(`Login Instagram berhasil.\nUsername: @${status.username}\nUser ID: ${status.user_id}\nSesi lokal: tersimpan.\nAutopilot username: @${autopilot.watermarkUsername}\nFont terdeteksi: ${autopilot.fontFile || 'fallback FFmpeg Sans'}\nProfil font: ${autopilot.fontProfilePath}`);
       return;
     }
     if (!rawArgs) {

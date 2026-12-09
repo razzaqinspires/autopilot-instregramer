@@ -10,6 +10,7 @@ venv/
 session/
 data/private/
 data/configuration.json
+data/queue/
 data/*.tmp
 __pycache__/
 *.py[cod]

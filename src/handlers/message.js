@@ -99,7 +99,7 @@ export async function handleMessage({ sock, message, plugins }) {
   ) {
     const reply = async value =>
       sock.sendMessage(jid, { text: String(value) }, { quoted: message });
-    await reply('Self-access sedang DISABLED. Owner dapat mengaktifkannya kembali dengan .selfaccess on.');
+    await reply('Self-access sedang DISABLED. Owner dapat mengaktifkannya kembali dengan ' + config.prefixes[0] + 'selfaccess on.');
     return;
   }
 

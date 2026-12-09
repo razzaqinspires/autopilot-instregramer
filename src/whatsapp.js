@@ -4,26 +4,36 @@ import makeWASocket, {
 } from '@whiskeysockets/baileys';
 import qrcode from 'qrcode-terminal';
 import { config } from './config.js';
-import { logger } from './lib/logger.js';
+import { logger, baileysLogger } from './lib/logger.js';
 import { loadPlugins } from './lib/plugin-loader.js';
 import { handleMessage } from './handlers/message.js';
 
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 let activeSocket = null;
 let reconnectTimer = null;
+const seenMessageIds = new Set();
+const MAX_SEEN_MESSAGES = 2000;
+
+function rememberMessage(id) {
+  if (!id) return false;
+  if (seenMessageIds.has(id)) return true;
+  seenMessageIds.add(id);
+  if (seenMessageIds.size > MAX_SEEN_MESSAGES) {
+    const oldest = seenMessageIds.values().next().value;
+    seenMessageIds.delete(oldest);
+  }
+  return false;
+}
 
 function disconnectDetails(error) {
   return {
     statusCode: error?.output?.statusCode ?? error?.statusCode ?? null,
-    message: error?.message || 'Unknown connection error',
-    data: error?.data,
-    output: error?.output
+    message: error?.message || 'Unknown connection error'
   };
 }
 
 function scheduleReconnect(waitMs) {
   if (reconnectTimer) return;
-
   reconnectTimer = setTimeout(async () => {
     reconnectTimer = null;
     try {
@@ -48,18 +58,16 @@ function formatPairingCode(code) {
 export async function startWhatsApp() {
   const plugins = await loadPlugins('./plugins');
   logger.info(
-    { pluginCount: new Set(plugins.values()).size, commandCount: plugins.size, commands: [...plugins.keys()] },
+    { pluginCount: new Set(plugins.values()).size, commandCount: plugins.size },
     'WhatsApp plugins ready'
   );
 
   const { state, saveCreds } = await useMultiFileAuthState(config.sessionDir);
   const sock = makeWASocket({
     auth: state,
-    // Use Baileys' current default browser identity. Custom desktop identities
-    // are unnecessary for this linked-device uploader.
     markOnlineOnConnect: false,
     syncFullHistory: false,
-    logger
+    logger: baileysLogger
   });
   activeSocket = sock;
 
@@ -71,21 +79,13 @@ export async function startWhatsApp() {
 
   sock.ev.on('connection.update', async update => {
     const { connection, lastDisconnect, qr } = update;
-
-    if (connection) {
-      logger.info({ connection }, 'WhatsApp connection state changed');
-    }
+    if (connection) logger.info({ connection }, 'WhatsApp connection state');
 
     if (qr) {
       latestQr = qr;
-      if (config.whatsappAuthMode === 'qr' || pairingFailed) {
-        showQr(qr);
-      }
+      if (config.whatsappAuthMode === 'qr' || pairingFailed) showQr(qr);
     }
 
-    // Baileys documents both the "connecting" state and the QR update as
-    // valid points to request a phone-number pairing code. Do not wait only
-    // for a QR event: some connection paths do not emit it as expected.
     if (
       config.whatsappAuthMode === 'pairing' &&
       !state.creds.registered &&
@@ -96,18 +96,11 @@ export async function startWhatsApp() {
       try {
         await delay(1200);
         if (sock !== activeSocket) return;
-
         const code = await sock.requestPairingCode(config.pairingNumber);
-        logger.info(
-          { pairingCode: formatPairingCode(code) },
-          'Enter this code in WhatsApp → Linked devices → Link a device → Link with phone number instead'
-        );
+        logger.info({ pairingCode: formatPairingCode(code) }, 'WhatsApp pairing code');
       } catch (error) {
         pairingFailed = true;
-        logger.error(
-          { err: error, pairingNumberLastFour: config.pairingNumber.slice(-4) },
-          'Pairing-code request failed; QR authentication is available as a fallback'
-        );
+        logger.error({ err: error, pairingNumberLastFour: config.pairingNumber.slice(-4) }, 'Pairing-code request failed');
         if (latestQr) showQr(latestQr);
       }
     }
@@ -117,44 +110,29 @@ export async function startWhatsApp() {
         clearTimeout(reconnectTimer);
         reconnectTimer = null;
       }
-      logger.info(
-        { user: sock.user?.id, authMode: config.whatsappAuthMode },
-        `${config.botName} connected to WhatsApp`
-      );
+      logger.info({ account: sock.user?.id?.split('@')[0]?.split(':')[0], authMode: config.whatsappAuthMode }, `${config.botName} connected`);
     }
 
     if (connection === 'close') {
-      // Ignore late close events from a socket that has already been replaced.
       if (sock !== activeSocket) return;
-
       const details = disconnectDetails(lastDisconnect?.error);
       const loggedOut = details.statusCode === DisconnectReason.loggedOut;
-      logger.warn(
-        { ...details, shouldReconnect: !loggedOut },
-        'WhatsApp connection closed'
-      );
-
+      logger.warn({ ...details, shouldReconnect: !loggedOut }, 'WhatsApp connection closed');
       if (loggedOut) {
         activeSocket = null;
-        logger.error(
-          {
-            sessionDir: config.sessionDir,
-            recovery: 'Stop the bot, move the session directory to a backup name, then run npm start for a fresh pairing.'
-          },
-          'WhatsApp rejected the saved authentication state; automatic reconnect is disabled'
-        );
+        logger.error({ sessionDir: config.sessionDir }, 'WhatsApp session rejected; automatic reconnect disabled');
         return;
       }
-
-      const waitMs = details.statusCode === DisconnectReason.restartRequired ? 750 : 3000;
-      scheduleReconnect(waitMs);
+      scheduleReconnect(details.statusCode === DisconnectReason.restartRequired ? 750 : 3000);
     }
   });
 
   sock.ev.on('messages.upsert', async ({ messages, type }) => {
-    if (type !== 'notify') return;
-
+    // "append" is important for commands sent by the linked account itself.
+    if (!['notify', 'append'].includes(type)) return;
     for (const message of messages) {
+      const messageId = message?.key?.id;
+      if (rememberMessage(messageId)) continue;
       try {
         await handleMessage({ sock, message, plugins });
       } catch (error) {
@@ -163,15 +141,10 @@ export async function startWhatsApp() {
     }
   });
 
-  logger.info(
-    {
-      sessionDir: config.sessionDir,
-      sessionRegistered: state.creds.registered,
-      authMode: config.whatsappAuthMode,
-      pairingNumberLastFour: config.pairingNumber.slice(-4)
-    },
-    'WhatsApp socket initialized; waiting for connection events'
-  );
-
+  logger.info({
+    sessionRegistered: state.creds.registered,
+    authMode: config.whatsappAuthMode,
+    pairingNumberLastFour: config.pairingNumber.slice(-4)
+  }, 'WhatsApp socket initialized; waiting for connection');
   return sock;
 }

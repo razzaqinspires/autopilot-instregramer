@@ -4,6 +4,7 @@ import {
   setAutopilotEnabled,
   setAutopilotHashtags
 } from '../src/lib/autopilot.js';
+import { discoverHashtagCandidates, listDiscoveredCandidates } from '../src/lib/meta-discovery.js';
 
 const formatStatus = status => [
   'Instagram Autopilot: ' + (status.enabled ? 'ENABLED' : 'DISABLED'),
@@ -16,7 +17,8 @@ const formatStatus = status => [
   'Queue menunggu: ' + status.queuedCount,
   'Immediate pertama: ' + (status.firstImmediatePending ? 'pending' : 'sudah digunakan'),
   'Inbox: ' + status.inboxPath,
-  'Scan terakhir: ' + (status.lastScanAt || 'belum pernah')
+  'Scan terakhir: ' + (status.lastScanAt || 'belum pernah'),
+  'Discovery Meta terakhir: ' + (status.lastDiscoveryAt || 'belum pernah')
 ].join('\n');
 
 export default {
@@ -33,6 +35,8 @@ export default {
         '.igauto on',
         '.igauto off',
         '.igauto scan',
+        '.igauto discover',
+        '.igauto candidates',
         '',
         'Masukkan video MP4 milik sendiri atau berlisensi ke data/autopilot/inbox/.',
         'Buat sidecar dengan nama sama dan ekstensi .json; wajib sourceId, rights=owned|licensed, hashtags[].',
@@ -60,6 +64,24 @@ export default {
     if (action === 'off') {
       await setAutopilotEnabled(false);
       await reply('Autopilot dinonaktifkan. Postingan yang sudah masuk queue tidak dibatalkan.');
+      return;
+    }
+    if (action === 'discover') {
+      const status = await getAutopilotStatus();
+      const result = await discoverHashtagCandidates(status.hashtags);
+      await reply('Official Meta hashtag discovery selesai. Hashtag: ' + result.hashtagsChecked + ', kandidat baru: ' + result.discovered + ', total checkpoint: ' + result.total + '. Kandidat hanya metadata untuk ditinjau; bukan izin repost.');
+      return;
+    }
+    if (action === 'candidates') {
+      const items = await listDiscoveredCandidates(10);
+      await reply(items.length ? items.map(item => [
+        item.id,
+        item.mediaType || 'UNKNOWN',
+        item.username ? '@' + item.username : '',
+        item.hashtag ? '#' + item.hashtag : '',
+        item.permalink || '',
+        'reuse=' + item.reuseStatus
+      ].filter(Boolean).join(' | ')).join('\\n\\n') : 'Belum ada kandidat discovery.');
       return;
     }
     if (action === 'scan') {

@@ -37,3 +37,12 @@ export function isOwnerSelfChat({ sock, jid, ownerNumber }) {
 
   return phoneFromJid(jid) === ownerNumber;
 }
+
+/**
+ * The owner control command is a recovery path: it remains executable while
+ * ordinary self-chat command processing is disabled.
+ */
+export function isSelfAccessCommandAllowed(enabled, command) {
+  if (enabled) return true;
+  return ['selfaccess', 'self-access'].includes(String(command || '').toLowerCase());
+}

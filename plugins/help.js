@@ -3,18 +3,23 @@ export default {
   commands: ['help', 'menu'],
   ownerOnly: true,
   async execute({ reply, config }) {
+    const prefix = config.prefixes[0];
     await reply([
       `*${config.botName} — Instagram Uploader*`,
       '',
-      `${config.prefixes[0]}help — daftar perintah`,
-      `${config.prefixes[0]}igstatus — validasi login dan sesi Instagram`,
-      `${config.prefixes[0]}iglogin — login/reuse sesi Instagram`,
-      `${config.prefixes[0]}igpost <caption> — kirim gambar untuk feed`,
-      `${config.prefixes[0]}igreel <caption> — kirim MP4 untuk Reel`,
-      `${config.prefixes[0]}ping — cek bot`,
+      prefix + 'help — daftar perintah',
+      prefix + 'selfaccess status — status akses diri sendiri',
+      prefix + 'selfaccess on — aktifkan akses diri sendiri',
+      prefix + 'selfaccess off — nonaktifkan akses diri sendiri',
+      prefix + 'igstatus — validasi login dan sesi Instagram',
+      prefix + 'iglogin — login/reuse sesi Instagram',
+      prefix + 'igpost <caption> — kirim gambar untuk feed',
+      prefix + 'igreel <caption> — kirim MP4 untuk Reel',
+      prefix + 'ping — cek bot',
       '',
-      'Lampirkan media bersama perintah atau balas pesan media.',
-      'Akses hanya untuk nomor pemilik.'
+      'Default self-access: ENABLED.',
+      'Perubahan self-access disimpan pada data/configuration.json.',
+      'Kirim command dari chat Pesan ke diri sendiri. Kontrol self-access hanya untuk owner.'
     ].join('\n'));
   }
 };

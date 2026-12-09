@@ -14,8 +14,8 @@ function phoneFromJid(value) {
 
 /**
  * A self-bot receives the owner's own "message yourself" commands with
- * key.fromMe=true. Only accept those when the destination is the logged-in
- * account's own PN/LID chat; commands sent to other chats remain ignored.
+ * key.fromMe=true. Only accept those when the destination is the linked (pairing) account's
+ * own PN/LID chat; commands sent to other chats remain ignored.
  */
 export function isOwnerSelfChat({ sock, jid, ownerNumber }) {
   if (!jid || !ownerNumber || jid.endsWith('@g.us') || jid === 'status@broadcast') {

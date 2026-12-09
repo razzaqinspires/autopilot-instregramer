@@ -21,6 +21,16 @@ async function ensureStore() {
     const parsed = JSON.parse(await readFile(STATE, 'utf8'));
     if (!Array.isArray(parsed)) throw new Error('Queue state must be an array.');
     jobs = parsed;
+    let recovered = false;
+    for (const job of jobs) {
+      if (job.status === 'publishing') {
+        job.status = 'failed';
+        job.lastError = 'Process stopped while this job was publishing. Verify the Instagram profile before retrying to avoid duplicate posts.';
+        job.interruptedAt = new Date().toISOString();
+        recovered = true;
+      }
+    }
+    if (recovered) await save();
   } catch (error) {
     if (error.code !== 'ENOENT') throw new Error('Cannot read publishing queue: ' + error.message);
     jobs = [];
@@ -99,7 +109,7 @@ export async function retryPost(id) {
   requireReady();
   const job = jobs.find(item => item.id === id);
   if (!job) throw new Error('Queue job not found: ' + id);
-  if (!['failed', 'cancelled'].includes(job.status)) throw new Error('Only failed or cancelled jobs can be retried.');
+  if (job.status !== 'failed') throw new Error('Only failed jobs can be retried. Cancelled jobs have had their media removed.');
   if (!job.mediaPath || !(await import('node:fs/promises')).stat(job.mediaPath).then(() => true).catch(() => false)) {
     throw new Error('Queued media is missing; upload the media again.');
   }

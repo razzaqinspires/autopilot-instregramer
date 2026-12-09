@@ -137,7 +137,7 @@ async function scheduleCandidate(candidate) {
       sourceId: candidate.sourceId
     });
     state.seenSourceIds.push(candidate.sourceId);
-    if (immediate) state.firstImmediatePending = false;
+    if (state.firstImmediatePending) state.firstImmediatePending = false;
     await persist();
     logger.info({ sourceId: candidate.sourceId, jobId: job.id, scheduledAt: job.scheduledAt, immediate }, 'Autopilot candidate queued');
     return job;

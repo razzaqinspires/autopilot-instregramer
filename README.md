@@ -1,5 +1,7 @@
 # AUTOPILOT INSTREGRAMER
 
+**Current release: 0.7.0** — persistent hashtag-filtered autopilot intake, source-ID checkpoints, adaptive watermark rendering, and a three-post daily scheduler.
+
 WhatsApp self-bot for publishing Instagram feed images and Reels. Version 0.6.1 adds reproducible Python environment setup and interpreter detection for the Instagram bridge; version 0.6.0 introduced the persistent, owner-controlled publishing queue.
 
 ## Release 0.6.1
@@ -180,6 +182,37 @@ On Termux/Android, the setup script installs the native `python-pillow` package 
 If the package is missing, the bridge now returns an actionable dependency error that identifies the interpreter path rather than a raw traceback. Run `npm run check:python-deps` to verify the interpreter, instagrapi, and Pillow without logging in.
 
 Some Instagram challenges must be completed in the official Instagram app. The bot does not bypass those checks. Do not repeatedly retry a failed login.
+
+## Instagram Autopilot v0.7.0
+
+The persistent autopilot is controlled from WhatsApp:
+
+- `.igauto status` — show enabled state, locked hashtags, daily slots and checkpoints.
+- `.igauto tags #tag1 #tag2` — lock up to 30 hashtags.
+- `.igauto on` — persistently enable the scanner; the first eligible item is queued for near-immediate publication.
+- `.igauto off` — disable discovery; already queued posts are not cancelled.
+- `.igauto scan` — scan the local inbox once.
+
+The scanner runs every two minutes while enabled and after restart automatically resumes from `data/autopilot/config.json`. It reads MP4 files and same-basename JSON sidecars from `data/autopilot/inbox/`. A sidecar must include:
+
+```json
+{
+  "sourceId": "stable-unique-content-id",
+  "rights": "owned",
+  "hashtags": ["robotics", "ai"],
+  "caption": "Original caption #robotics #ai"
+}
+```
+
+For licensed content, set `"rights": "licensed"` and provide a non-empty `"licenseProof"` reference. Items without a stable source ID, matching locked hashtag, MP4 file, or accepted rights declaration are ignored. Source IDs are stored in a persistent checkpoint and are also unique in the publishing queue; a source cannot be queued twice. The source video is retained in the inbox.
+
+FFmpeg adds the configured `@username` watermark at 50% opacity in the lower-left corner. Font size is derived from the smaller video dimension, so portrait, square and landscape videos keep a proportional watermark without changing their source aspect ratio. Install FFmpeg on Termux with `pkg install ffmpeg`.
+
+Default local timezone: `Asia/Jakarta`. Default slots: 09:00, 12:00 and 17:00, with at most three scheduled/published posts per local calendar day. The first eligible item after initial activation is queued approximately one minute ahead; subsequent items use the next available slot. The slot planner counts existing queued, publishing and published jobs to avoid collisions and continues into later dates when a day is full. This is a configurable baseline, not a guarantee of reach.
+
+**Content-source limitation:** this release does not scrape, download, or republish arbitrary third-party Instagram videos. The inbox must contain content you own or are licensed to publish. Public hashtag discovery can identify inspiration and candidate posts, but it does not grant reuse rights. Official Instagram API access is required for platform discovery; the current local inbox workflow deliberately keeps third-party media out of the auto-publishing path. The uploader does not remove original creator attribution or copy third-party captions by default.
+
+Runtime state, media and checkpoints are local-only and ignored by Git. Back up `data/autopilot/config.json` and the queue directory if moving hosts.
 
 ## Commands
 

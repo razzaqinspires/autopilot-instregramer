@@ -1,5 +1,5 @@
 import { config } from '../config.js';
-import { isOwnerSelfChat } from '../lib/owner.js';
+import { isOwnerSelfChat, isSelfAccessCommandAllowed } from '../lib/owner.js';
 import { getRuntimeConfig } from '../lib/runtime-config.js';
 import { getMediaMessage, getText, parseCommand } from '../lib/message.js';
 import { downloadWhatsAppMedia } from '../lib/media.js';
@@ -95,8 +95,7 @@ export async function handleMessage({ sock, message, plugins }) {
   const runtimeConfig = getRuntimeConfig();
   if (
     message.key?.fromMe &&
-    !runtimeConfig.selfAccessEnabled &&
-    !['selfaccess', 'self-access'].includes(parsed.command)
+    !isSelfAccessCommandAllowed(runtimeConfig.selfAccessEnabled, parsed.command)
   ) {
     const reply = async value =>
       sock.sendMessage(jid, { text: String(value) }, { quoted: message });

@@ -2,14 +2,14 @@ const PHONE_SUFFIXES = ['@s.whatsapp.net', '@c.us', '@hosted'];
 
 export function normalizeIdentityJid(value) {
   return typeof value === 'string'
-    ? value.toLowerCase().replace(/:\\d+(?=@)/, '')
+    ? value.toLowerCase().replace(/:\d+(?=@)/, '')
     : '';
 }
 
 export function phoneNumberFromIdentityJid(value) {
   const jid = normalizeIdentityJid(value);
   if (!PHONE_SUFFIXES.some(suffix => jid.endsWith(suffix))) return null;
-  return jid.slice(0, jid.indexOf('@')).replace(/\\D/g, '') || null;
+  return jid.slice(0, jid.indexOf('@')).replace(/\D/g, '') || null;
 }
 
 /**

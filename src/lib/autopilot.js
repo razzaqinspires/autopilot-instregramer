@@ -51,6 +51,8 @@ function validateState(value) {
   return {
     ...DEFAULTS,
     ...value,
+    watermarkUsername: String(value.watermarkUsername || DEFAULTS.watermarkUsername).replace(/^@/, '').trim(),
+    fontFile: value.fontFile || DEFAULTS.fontFile,
     hashtags: [...new Set((Array.isArray(value.hashtags) ? value.hashtags : []).map(tag => String(tag).replace(/^#/, '').toLowerCase()).filter(Boolean))],
     slots: [...new Set(slots)].sort(),
     timezone,
@@ -172,6 +174,8 @@ export async function scanAutopilotInbox() {
 
 export async function setAutopilotEnabled(enabled) {
   await initialize();
+  if (enabled && !state.hashtags.length) throw new Error('Set locked hashtags with .igauto tags before enabling autopilot.');
+  if (enabled && !state.watermarkUsername) throw new Error('Set AUTOPILOT_WATERMARK_USERNAME in .env before enabling autopilot.');
   state.enabled = Boolean(enabled);
   await persist();
   if (state.enabled) return scanAutopilotInbox();

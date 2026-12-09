@@ -1,6 +1,6 @@
 # AUTOPILOT INSTREGRAMER
 
-WhatsApp self-bot for publishing Instagram feed images and Reels. Version 0.4.0 uses Baileys 7.1.1 for WhatsApp and a local Python bridge with instagrapi password login.
+WhatsApp self-bot for publishing Instagram feed images and Reels. Version 0.4.1 uses Baileys 7.1.1 for WhatsApp and a local Python bridge with instagrapi password login.
 
 ## Stack
 

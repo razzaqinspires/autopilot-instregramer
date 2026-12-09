@@ -13,6 +13,7 @@ try {
     prefixes: config.prefixes,
     whatsappAuthMode: config.whatsappAuthMode,
     ownerNumberConfigured: Boolean(config.ownerNumber),
+    ownerNumberLastFour: config.ownerNumber.slice(-4),
     selfAccessEnabled: runtimeConfig.selfAccessEnabled,
     pairingNumberLastFour: config.pairingNumber.slice(-4)
   }, 'Starting Autopilot Instregramer');

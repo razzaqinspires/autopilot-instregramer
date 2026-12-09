@@ -1,12 +1,26 @@
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { config } from '../config.js';
 
 const bridgePath = path.resolve('python/instagram_bridge.py');
 
+function resolvePythonBinary() {
+  const configured = String(config.instagram.pythonBin || '').trim();
+  const virtualEnvironmentPython = path.resolve('.venv/bin/python');
+  const usesDefaultInterpreter = !configured || ['python', 'python3'].includes(configured);
+
+  // Prefer the project's isolated environment when PYTHON_BIN is unset or
+  // still has the common python3 default. Explicit custom interpreters win.
+  if (usesDefaultInterpreter && existsSync(virtualEnvironmentPython)) {
+    return virtualEnvironmentPython;
+  }
+  return configured || 'python3';
+}
+
 function runBridge(request) {
   return new Promise((resolve, reject) => {
-    const child = spawn(config.instagram.pythonBin, [bridgePath], {
+    const child = spawn(resolvePythonBinary(), [bridgePath], {
       cwd: process.cwd(),
       env: {
         ...process.env,

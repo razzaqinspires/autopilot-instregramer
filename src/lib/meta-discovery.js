@@ -5,6 +5,9 @@ import { randomUUID } from 'node:crypto';
 const ROOT = path.resolve('./data/autopilot');
 const FILE = path.join(ROOT, 'discovery.json');
 const API_VERSION = process.env.META_GRAPH_VERSION || 'v27.0';
+const API_BASE = (process.env.META_GRAPH_BASE_URL || 'https://graph.facebook.com').replace(/\\/$/, '');
+const MAX_NEW_HASHTAGS_PER_WEEK = 30;
+const HASHTAGS_PER_CYCLE = 5;
 
 async function loadStore() {
   await mkdir(ROOT, { recursive: true, mode: 0o700 });
@@ -14,7 +17,7 @@ async function loadStore() {
     return parsed;
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
-    return { schemaVersion: 1, candidates: [], lastCheckedAt: null };
+    return { schemaVersion: 1, candidates: [], usedHashtags: [], nextHashtagIndex: 0, lastCheckedAt: null };
   }
 }
 
@@ -32,7 +35,7 @@ async function saveStore(store) {
 }
 
 async function graphGet(pathname, params) {
-  const url = new URL('https://graph.facebook.com/' + API_VERSION + '/' + pathname);
+  const url = new URL(API_BASE + '/' + API_VERSION + '/' + pathname);
   for (const [key, value] of Object.entries(params)) url.searchParams.set(key, String(value));
   const response = await fetch(url, { signal: AbortSignal.timeout(20_000) });
   const body = await response.json().catch(() => ({}));
@@ -57,9 +60,31 @@ export async function discoverHashtagCandidates(hashtags) {
   if (!tags.length) throw new Error('Configure hashtags with .igauto tags first.');
 
   const store = await loadStore();
+  if (!Array.isArray(store.usedHashtags)) store.usedHashtags = [];
+  const cutoff = Date.now() - 7 * 24 * 60 * 60_000;
+  store.usedHashtags = store.usedHashtags.filter(item => Date.parse(item.usedAt) >= cutoff);
+  const cursor = Number.isInteger(store.nextHashtagIndex) ? store.nextHashtagIndex % tags.length : 0;
+  const batch = [];
+  for (let i = 0; i < Math.min(HASHTAGS_PER_CYCLE, tags.length); i += 1) batch.push(tags[(cursor + i) % tags.length]);
+  store.nextHashtagIndex = (cursor + batch.length) % tags.length;
+  const used = new Map(store.usedHashtags.map(item => [item.tag, item.usedAt]));
+  const knownNewTags = new Set(store.usedHashtags.map(item => item.tag));
+  const checked = [];
+  let skippedQuota = 0;
+  for (const tag of batch) {
+    if (!used.has(tag) && knownNewTags.size >= MAX_NEW_HASHTAGS_PER_WEEK) {
+      skippedQuota += 1;
+      continue;
+    }
+    if (!used.has(tag)) {
+      store.usedHashtags.push({ tag, usedAt: new Date().toISOString() });
+      knownNewTags.add(tag);
+    }
+    checked.push(tag);
+  }
   const known = new Set(store.candidates.map(item => item.id));
   let discovered = 0;
-  for (const tag of tags) {
+  for (const tag of checked) {
     const search = await graphGet('ig_hashtag_search', { user_id: userId, q: tag, access_token: token });
     const hashtagId = search.data?.[0]?.id;
     if (!hashtagId) continue;
@@ -89,7 +114,7 @@ export async function discoverHashtagCandidates(hashtags) {
   store.candidates = store.candidates.slice(0, 2000);
   store.lastCheckedAt = new Date().toISOString();
   await saveStore(store);
-  return { hashtagsChecked: tags.length, discovered, total: store.candidates.length, lastCheckedAt: store.lastCheckedAt };
+  return { hashtagsChecked: checked.length, discovered, total: store.candidates.length, skippedQuota, lastCheckedAt: store.lastCheckedAt };
 }
 
 export async function listDiscoveredCandidates(limit = 10) {

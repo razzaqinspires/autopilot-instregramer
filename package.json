@@ -4,11 +4,13 @@
   "private": true,
   "type": "module",
   "description": "Owner-controlled WhatsApp self-bot for Instagram publishing, persistent autopilot queue, and local automation",
-  "engines": { "node": ">=20.0.0" },
+  "engines": {
+    "node": ">=20.0.0"
+  },
   "scripts": {
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
-    "check": "node --check src/index.js && node --check src/whatsapp.js && node --check src/config.js && node --check src/handlers/message.js && node --check src/lib/owner.js && node --check src/lib/instagram.js && node --check src/lib/media.js && node --check src/lib/message.js && node --check src/lib/plugin-loader.js && node --check src/lib/runtime-config.js && node --check src/lib/scheduler.js && node --check plugins/general.js && node --check plugins/help.js && node --check plugins/instagram.js && node --check plugins/igqueue.js && node --check plugins/self-access.js && node --check test/owner-self-chat.test.js && node --check test/runtime-config.test.js && node --check test/scheduler.test.js",
+    "check": "node --check src/index.js && node --check src/whatsapp.js && node --check src/config.js && node --check src/handlers/message.js && node --check src/lib/identity.js && node --check src/lib/owner.js && node --check src/lib/instagram.js && node --check src/lib/media.js && node --check src/lib/message.js && node --check src/lib/plugin-loader.js && node --check src/lib/runtime-config.js && node --check src/lib/scheduler.js && node --check plugins/general.js && node --check plugins/help.js && node --check plugins/instagram.js && node --check plugins/igqueue.js && node --check plugins/self-access.js && node --check test/identity.test.js && node --check test/owner-self-chat.test.js && node --check test/runtime-config.test.js && node --check test/scheduler.test.js",
     "test": "node --test",
     "check:python": "python3 -m compileall -q python",
     "check:all": "npm run check && npm test && npm run check:python"

@@ -1,6 +1,6 @@
 {
   "name": "autopilot-instregramer",
-  "version": "0.7.3",
+  "version": "0.7.4",
   "private": true,
   "type": "module",
   "description": "Owner-controlled WhatsApp self-bot for Instagram publishing, persistent autopilot queue, and local automation",

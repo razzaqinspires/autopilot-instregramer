@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isOwnerSelfChat } from '../src/lib/owner.js';
+import { isOwnerSelfChat, isSelfAccessCommandAllowed } from '../src/lib/owner.js';
 
 const ownerNumber = '6281234567890';
 const sock = {
@@ -56,4 +56,15 @@ test('rejects a self chat when configured owner differs from logged-in account',
     jid: ownerNumber + '@s.whatsapp.net',
     ownerNumber: '6281111111111'
   }), false);
+});
+
+test('self-access enabled permits normal commands', () => {
+  assert.equal(isSelfAccessCommandAllowed(true, 'igpost'), true);
+});
+
+test('self-access disabled keeps only the owner recovery command available', () => {
+  assert.equal(isSelfAccessCommandAllowed(false, 'ping'), false);
+  assert.equal(isSelfAccessCommandAllowed(false, 'igpost'), false);
+  assert.equal(isSelfAccessCommandAllowed(false, 'selfaccess'), true);
+  assert.equal(isSelfAccessCommandAllowed(false, 'self-access'), true);
 });

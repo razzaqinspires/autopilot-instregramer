@@ -21,12 +21,11 @@ def get_client():
     try:
         from instagrapi import Client
     except ModuleNotFoundError as exc:
-        if exc.name == "instagrapi":
-            raise RuntimeError(
-                "Python package 'instagrapi' is missing for interpreter "
-                f"{sys.executable}. Run 'npm run setup:python' from the project directory."
-            ) from exc
-        raise
+        missing = exc.name or "unknown"
+        raise RuntimeError(
+            f"Python dependency '{missing}' is missing or incomplete for interpreter "
+            f"{sys.executable}. Run 'npm run setup:python' from the project directory."
+        ) from exc
 
     username = os.environ.get("IG_USERNAME", "").strip()
     password = os.environ.get("IG_PASSWORD", "")

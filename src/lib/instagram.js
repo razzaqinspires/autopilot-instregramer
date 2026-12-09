@@ -48,7 +48,12 @@ function runBridge(request) {
         return;
       }
       if (code !== 0 || !result.ok) {
-        const detail = [`Instagram ${result.error_type || 'error'}: ${result.error || stderr.slice(-500) || `exit code ${code}`}`, result.instagrapi_version ? `instagrapi=${result.instagrapi_version}` : '', result.recovery_hint || ''].filter(Boolean).join('\\n');\n        reject(new Error(detail));
+        const detail = [
+          `Instagram ${result.error_type || 'error'}: ${result.error || stderr.slice(-500) || `exit code ${code}`}`,
+          result.instagrapi_version ? `instagrapi=${result.instagrapi_version}` : '',
+          result.recovery_hint || ''
+        ].filter(Boolean).join('\n');
+        reject(new Error(detail));
         return;
       }
       resolve(result);

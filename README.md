@@ -1,6 +1,6 @@
 # AUTOPILOT INSTREGRAMER
 
-WhatsApp self-bot for publishing Instagram feed images and Reels. Version 0.3.0 uses Baileys 7.1.1 for WhatsApp and a local Python bridge with instagrapi password login.
+WhatsApp self-bot for publishing Instagram feed images and Reels. Version 0.4.0 uses Baileys 7.1.1 for WhatsApp and a local Python bridge with instagrapi password login.
 
 ## Stack
 
@@ -108,6 +108,28 @@ The message handler intentionally accepts an outgoing (fromMe) command only when
 
 A message sent by you from your own phone to your own self-chat is marked fromMe=true on the linked device. The handler must allow this exact self-chat or the bot will ignore every command.
 
+## Owner-controlled self-access
+
+Self-access is enabled by default. On first startup, the bot creates the local JSON runtime configuration file at data/configuration.json:
+
+```json
+{
+  "schemaVersion": 1,
+  "selfAccessEnabled": true,
+  "updatedAt": "ISO-8601 timestamp"
+}
+```
+
+The owner controls this feature from the WhatsApp **Message yourself / Pesan ke diri sendiri** chat:
+
+- `.selfaccess status` — show current state and JSON storage path
+- `.selfaccess on` — allow the bot to process its own self-chat commands
+- `.selfaccess off` — block ordinary commands sent in the bot's own self-chat
+
+The `.selfaccess` control command remains available while the feature is disabled, so the owner can turn it back on without editing files or restarting the bot. Only the authenticated owner self-chat can change this setting. Commands from other chats are not granted self-access by this setting.
+
+The state is written atomically to JSON and survives restarts. The file is local-only, excluded from Git, and created with restrictive file permissions where supported. If the JSON is malformed or has an unsupported schema, startup fails with an error rather than silently overwriting the owner's configuration. Back up and repair the file manually if that occurs.
+
 ## Sender identity: PN and LID
 
 Baileys may identify a sender with a Linked Identity JID ending in @lid, rather than a phone-number JID ending in @s.whatsapp.net. A LID is an opaque identifier; its digits must not be interpreted as a phone number.
@@ -136,7 +158,7 @@ Default prefixes: ., !, #, /.
 | Command | Usage | Description |
 |---|---|---|
 | help | .help | Show available commands |
-| ping | .ping | Check bot response |
+| ping | .ping | Check bot response |\n| selfaccess | .selfaccess status/on/off | Owner control for self-chat access |
 | igstatus | .igstatus | Validate Instagram login and session |
 | iglogin | .iglogin | Login with password or restore session |
 | igpost | Image attachment + .igpost caption | Publish one feed image |
@@ -156,7 +178,7 @@ Pillow-readable images that are not JPEG are normalized to JPEG. Reels currently
 
 ## Security controls
 
-- Owner-only command execution and exact self-chat validation for outgoing commands.
+- Owner-only command execution, exact self-chat validation, and persisted owner-controlled self-access.
 - .env, .env.* (except .env.example), WhatsApp session folders, Python virtual environments, and Instagram session files are ignored by Git.
 - Instagram session directory is created with restrictive permissions where supported; session file mode is set to 0600.
 - Password is not passed in process arguments or logged intentionally.

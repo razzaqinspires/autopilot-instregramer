@@ -252,3 +252,9 @@ Important behavior:
 - This release handles one image or one MP4 Reel per scheduled job. Carousel, Stories, multi-account publishing, approval dashboard, analytics, and auto-generated captions remain future work.
 - Use a conservative posting cadence and comply with Instagram's terms. This private API client is unofficial and may trigger account checkpoints or restrictions.
 
+
+## Private-message sender identity correction
+
+For private messages, the WhatsApp `remoteJid` is the chat destination. On an outgoing message (`key.fromMe=true`), it identifies the recipient and must never be treated as the command author. Version 0.6.0 resolves an outgoing author's number from the linked account identity instead. For incoming private messages, it prefers a direct phone-number `remoteJid`, then Baileys' PN/alternate fields. An unresolved LID remains unresolved; its digits are never interpreted as a phone number.
+
+At startup, the application logs only the last four digits of `OWNER_NUMBER` to help diagnose configuration mismatches without printing the full number. `OWNER_NUMBER` must be the phone number authorized to issue commands. In self-bot mode, the linked account and owner should normally be the same account. Commands sent by the linked account to another contact are deliberately rejected; send them in the account's own Message yourself / Pesan ke diri sendiri chat. If you intend a different phone to control the bot, set that phone as `OWNER_NUMBER` and send commands from that phone to the linked account; verify that the incoming sender resolves to that number.

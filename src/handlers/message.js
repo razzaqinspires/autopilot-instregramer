@@ -72,20 +72,24 @@ async function resolveSenderIdentity(sock, message, isGroup) {
     || phoneNumberFromJid(phoneJid)
     || (message.key?.fromMe ? accountPhone || config.ownerNumber : null);
 
-  let ownerLid = null;
-  if (config.ownerNumber) {
+  // Both configured identities are authorized: the external owner phone
+  // and the WhatsApp account linked as the bot through pairing/QR.
+  const authorizedNumbers = new Set([config.ownerNumber, config.pairingNumber].filter(Boolean));
+  const ownerLids = [];
+  for (const number of authorizedNumbers) {
     try {
-      ownerLid = await sock.signalRepository?.lidMapping?.getLIDForPN?.(
-        config.ownerNumber + '@s.whatsapp.net'
+      const lid = await sock.signalRepository?.lidMapping?.getLIDForPN?.(
+        number + '@s.whatsapp.net'
       );
+      if (lid) ownerLids.push(normalizeJid(lid));
     } catch (error) {
-      logger.debug({ err: error }, 'Owner PN-to-LID lookup failed');
+      logger.debug({ err: error }, 'Authorized PN-to-LID lookup failed');
     }
   }
 
-  const isOwner = sender === config.ownerNumber ||
-    Boolean(ownerLid && candidateJids.includes(normalizeJid(ownerLid))) ||
-    Boolean(message.key?.fromMe && accountPhone === config.ownerNumber);
+  const isOwner = authorizedNumbers.has(sender) ||
+    ownerLids.some(lid => candidateJids.includes(lid)) ||
+    Boolean(message.key?.fromMe && authorizedNumbers.has(accountPhone));
 
   return { sender, isOwner, candidateJids };
 }
@@ -168,13 +172,13 @@ export async function handleMessage({ sock, message, plugins }) {
   }
 
   if (message.key?.fromMe && !context.isGroup &&
-      !isOwnerSelfChat({ sock, jid, ownerNumber: config.ownerNumber })) {
+      !isOwnerSelfChat({ sock, jid, ownerNumber: config.pairingNumber })) {
     logger.warn({ command: parsed.command }, 'Outgoing command outside owner self-chat ignored');
     return;
   }
 
   if (message.key?.fromMe && context.isGroup &&
-      phoneNumberFromJid(sock?.user?.id) !== config.ownerNumber) {
+      phoneNumberFromJid(sock?.user?.id) !== config.pairingNumber) {
     logger.warn({ command: parsed.command, groupId: cropJid(jid) }, 'Outgoing group command rejected: account mismatch');
     return;
   }

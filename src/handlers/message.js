@@ -5,6 +5,7 @@ import { getMediaMessage, getText, parseCommand } from '../lib/message.js';
 import { downloadWhatsAppMedia } from '../lib/media.js';
 import { publishImage, publishReel } from '../lib/instagram.js';
 import { logger } from '../lib/logger.js';
+import { resolvePrivateSenderPhone } from '../lib/identity.js';
 
 const PHONE_JID_SUFFIXES = ['@s.whatsapp.net', '@c.us', '@hosted'];
 
@@ -35,7 +36,9 @@ async function resolveSenderIdentity(sock, message, isGroup) {
   // Never interpret the numeric portion of an @lid as a phone number.
   const pnCandidates = isGroup
     ? [key.participantPn, key.participantAlt, key.senderPn, key.participant]
-    : [key.remoteJidPn, key.remoteJidAlt, key.senderPn, key.remoteJid];
+    : key.fromMe
+      ? [sock?.user?.id, sock?.user?.lid]
+      : [key.remoteJid, key.remoteJidPn, key.remoteJidAlt, key.senderPn];
 
   const candidateJids = unique([
     ...pnCandidates,
@@ -65,7 +68,8 @@ async function resolveSenderIdentity(sock, message, isGroup) {
   }
 
   const accountPhone = phoneNumberFromJid(sock?.user?.id);
-  const sender = phoneNumberFromJid(phoneJid)
+  const sender = (isGroup ? phoneNumberFromJid(phoneJid) : resolvePrivateSenderPhone(key, sock?.user?.id))
+    || phoneNumberFromJid(phoneJid)
     || (message.key?.fromMe ? accountPhone || config.ownerNumber : null);
 
   let ownerLid = null;

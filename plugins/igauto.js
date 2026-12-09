@@ -51,7 +51,7 @@ export default {
       return;
     }
     if (action === 'tags') {
-      const value = rawArgs.replace(/^tags\\s*/i, '').trim();
+      const value = rawArgs.replace(/^tags\s*/i, '').trim();
       const status = await setAutopilotHashtags(value);
       await reply('Hashtag target disimpan.\n' + formatStatus(status));
       return;
@@ -81,7 +81,7 @@ export default {
         item.hashtag ? '#' + item.hashtag : '',
         item.permalink || '',
         'reuse=' + item.reuseStatus
-      ].filter(Boolean).join(' | ')).join('\\n\\n') : 'Belum ada kandidat discovery.');
+      ].filter(Boolean).join(' | ')).join('\n\n') : 'Belum ada kandidat discovery.');
       return;
     }
     if (action === 'scan') {

@@ -3,7 +3,8 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { enqueuePost, listPosts } from './scheduler.js';
 import { renderWatermarkedVideo } from './video-editor.js';
-import { getZonedParts, getLocalDateKey, selectNextPostingSlot, hasLockedHashtagMatch, validateContentRights } from './autopilot-policy.js';
+import { getLocalDateKey, selectNextPostingSlot, hasLockedHashtagMatch, validateContentRights } from './autopilot-policy.js';
+import { discoverHashtagCandidates } from './meta-discovery.js';
 import { logger } from './logger.js';
 
 const ROOT = path.resolve('./data/autopilot');
@@ -25,6 +26,7 @@ const DEFAULTS = Object.freeze({
   fontFile: process.env.AUTOPILOT_FONT_FILE || '',
   seenSourceIds: [],
   lastScanAt: null,
+  lastDiscoveryAt: null,
   updatedAt: null
 });
 
@@ -200,6 +202,7 @@ export async function getAutopilotStatus() {
     seenCount: state.seenSourceIds.length,
     queuedCount: jobs.filter(job => job.status === 'queued').length,
     lastScanAt: state.lastScanAt,
+    lastDiscoveryAt: state.lastDiscoveryAt || null,
     inboxPath: INBOX
   };
 }
@@ -215,6 +218,17 @@ export async function startAutopilot() {
     if (!state.enabled) return;
     try { await scanAutopilotInbox(); }
     catch (error) { logger.error({ err: error }, 'Autopilot scan failed'); }
+    const last = state.lastDiscoveryAt ? Date.parse(state.lastDiscoveryAt) : 0;
+    if (process.env.META_ACCESS_TOKEN && process.env.META_IG_USER_ID && Date.now() - last >= 30 * 60_000) {
+      try {
+        const result = await discoverHashtagCandidates(state.hashtags);
+        state.lastDiscoveryAt = result.lastCheckedAt;
+        await persist();
+        logger.info({ hashtagsChecked: result.hashtagsChecked, discovered: result.discovered }, 'Official Meta hashtag discovery completed');
+      } catch (error) {
+        logger.warn({ err: error }, 'Official Meta hashtag discovery failed');
+      }
+    }
   }, SCAN_INTERVAL_MS);
   timer.unref?.();
   logger.info({ enabled: state.enabled, hashtags: state.hashtags.length, intervalMs: SCAN_INTERVAL_MS }, 'Instagram autopilot discovery loop ready');

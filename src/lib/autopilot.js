@@ -244,17 +244,6 @@ export async function startAutopilot() {
     if (!state.enabled) return;
     try { await scanAutopilotInbox(); }
     catch (error) { logger.error({ err: error }, 'Autopilot scan failed'); }
-    const last = state.lastDiscoveryAt ? Date.parse(state.lastDiscoveryAt) : 0;
-    if (process.env.META_ACCESS_TOKEN && process.env.META_IG_USER_ID && Date.now() - last >= 30 * 60_000) {
-      try {
-        const result = await discoverHashtagCandidates(state.hashtags);
-        state.lastDiscoveryAt = result.lastCheckedAt;
-        await persist();
-        logger.info({ hashtagsChecked: result.hashtagsChecked, discovered: result.discovered }, 'Official Meta hashtag discovery completed');
-      } catch (error) {
-        logger.warn({ err: error }, 'Official Meta hashtag discovery failed');
-      }
-    }
   }, SCAN_INTERVAL_MS);
   timer.unref?.();
   logger.info({ enabled: state.enabled, hashtags: state.hashtags.length, intervalMs: SCAN_INTERVAL_MS }, 'Instagram autopilot discovery loop ready');

@@ -158,7 +158,8 @@ Default prefixes: ., !, #, /.
 | Command | Usage | Description |
 |---|---|---|
 | help | .help | Show available commands |
-| ping | .ping | Check bot response |\n| selfaccess | .selfaccess status/on/off | Owner control for self-chat access |
+| ping | .ping | Check bot response |
+| selfaccess | .selfaccess status/on/off | Owner control for self-chat access |
 | igstatus | .igstatus | Validate Instagram login and session |
 | iglogin | .iglogin | Login with password or restore session |
 | igpost | Image attachment + .igpost caption | Publish one feed image |

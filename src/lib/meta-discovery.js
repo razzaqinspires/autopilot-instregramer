@@ -82,6 +82,9 @@ export async function discoverHashtagCandidates(hashtags) {
     }
     checked.push(tag);
   }
+  // Persist the rolling hashtag budget before network calls so a failed request
+  // cannot cause the same newly selected hashtag to be counted as unused.
+  await saveStore(store);
   const known = new Set(store.candidates.map(item => item.id));
   let discovered = 0;
   for (const tag of checked) {

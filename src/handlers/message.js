@@ -91,12 +91,14 @@ async function getCommandContext(sock, message, jid) {
 function logCommand(context, parsed, jid) {
   const details = {
     scope: context.isGroup ? 'GROUP' : 'PRIVATE',
-    chatId: context.isGroup ? context.groupId : cropJid(jid),
     sender: context.senderName,
     number: context.sender || 'unresolved',
     command: parsed.command
   };
-  if (context.isGroup) details.group = context.groupName;
+  if (context.isGroup) {
+    details.group = context.groupName;
+    details.groupId = context.groupId;
+  }
   logger.info(details, context.isGroup ? 'Group command received' : 'Private command received');
 }
 

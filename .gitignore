@@ -9,6 +9,8 @@ node_modules/
 venv/
 session/
 data/private/
+data/configuration.json
+data/*.tmp
 __pycache__/
 *.py[cod]
 *.log

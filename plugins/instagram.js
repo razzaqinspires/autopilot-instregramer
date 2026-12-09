@@ -16,7 +16,7 @@ export default {
       await reply('Memvalidasi login Instagram dan memulihkan sesi tersimpan...');
       const status = await getInstagramStatus();
       const autopilot = await syncAutopilotInstagramIdentity({ username: status.username, userId: status.user_id });
-      await reply(`Login Instagram berhasil.\nUsername: @${status.username}\nUser ID: ${status.user_id}\nSesi lokal: tersimpan.\nAutopilot username: @${autopilot.watermarkUsername}\nFont terdeteksi: ${autopilot.fontFile || 'fallback FFmpeg Sans'}\nProfil font: ${autopilot.fontProfilePath}`);
+      await reply(`Login Instagram berhasil.\nUsername: @${status.username}\nUser ID: ${status.user_id}\ninstagrapi: ${status.instagrapi_version || 'unknown'}\nApp profile: ${status.app_version || 'default'}\nSesi lokal: tersimpan.\nAutopilot username: @${autopilot.watermarkUsername}\nFont terdeteksi: ${autopilot.fontFile || 'fallback FFmpeg Sans'}\nProfil font: ${autopilot.fontProfilePath}`);
       return;
     }
     if (!rawArgs) {

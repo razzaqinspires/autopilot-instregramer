@@ -184,7 +184,7 @@ export async function setAutopilotEnabled(enabled) {
 
 export async function setAutopilotHashtags(value) {
   await initialize();
-  const tags = String(value || '').split(/[\\s,]+/).map(tag => tag.replace(/^#/, '').toLowerCase()).filter(Boolean);
+  const tags = String(value || '').split(/[\s,]+/).map(tag => tag.replace(/^#/, '').toLowerCase()).filter(Boolean);
   if (!tags.length) throw new Error('Provide at least one hashtag, e.g. .igauto tags #robotics #ai.');
   if (tags.some(tag => !/^[a-z0-9_]{2,64}$/.test(tag))) throw new Error('Hashtags may contain letters, numbers and underscores only.');
   state.hashtags = [...new Set(tags)].slice(0, 30);

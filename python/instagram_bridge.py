@@ -46,7 +46,8 @@ def get_client():
             # and Bloks hash) while retaining the saved device/session identity.
             client.load_settings(session_file, override_app_version=True)
         except Exception as exc:
-            print(f"Saved session could not be loaded ({type(exc).__name__}); trying password login.", file=sys.stderr)
+            print(f"Saved session could not be loaded ({type(exc).__name__}); using a fresh client profile.", file=sys.stderr)
+            client = Client()
 
     verification_code = os.environ.get("IG_VERIFICATION_CODE", "").strip()
     if verification_code:

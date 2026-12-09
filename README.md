@@ -7,7 +7,7 @@ WhatsApp self-bot for publishing Instagram feed images and Reels. Version 0.6.0 
 - Node.js 20+ — WhatsApp WebSocket and dynamic ESM plugins
 - Baileys 7.1.1 — WhatsApp linked-device connection
 - Python 3.11+ — Instagram client bridge
-- instagrapi 3.2+ — unofficial Instagram private/mobile API wrapper
+- instagrapi 3.2.26 — pinned upstream Instagram private/mobile API wrapper
 
 ## Important compatibility and account-risk notice
 
@@ -39,10 +39,7 @@ Password login is performed locally on the machine running the bot. The Instagra
 git clone https://github.com/razzaqinspires/autopilot-instregramer.git
 cd autopilot-instregramer
 npm install
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
+npm run setup:python
 
 # Create local config only if one does not already exist.
 [ -f .env ] || cp .env.example .env
@@ -59,7 +56,7 @@ IG_USERNAME=your_own_instagram_username
 IG_PASSWORD=your_instagram_password
 IG_VERIFICATION_CODE=
 IG_SESSION_FILE=./data/private/instagram-session.json
-PYTHON_BIN=python3
+PYTHON_BIN=./.venv/bin/python
 ```
 
 For an Indonesian number, use 62 plus the mobile number without the leading 0, spaces, or +. A number beginning 08... should be entered as 628.... OWNER_NUMBER and PAIRING_NUMBER must each resolve to 8–15 digits. OWNER_NUMBER and PAIRING_NUMBER may be different. Both numbers are authorized to run owner commands: OWNER_NUMBER is the external controller, while PAIRING_NUMBER is the WhatsApp account linked to the bot. Any other number is rejected. If both roles use one account, set both values to the same number. An empty PAIRING_NUMBER falls back to OWNER_NUMBER.
@@ -161,10 +158,16 @@ A reverse LID → phone-number lookup is only possible when Baileys has learned 
 
 ## Instagram login
 
-1. Put your own IG_USERNAME and IG_PASSWORD in the local .env.
-2. In the WhatsApp self-chat, send .igstatus or .iglogin.
-3. The Python bridge calls Client.login(username, password) and saves the local session.
-4. If Instagram requests a supported verification code, set IG_VERIFICATION_CODE locally in .env and retry. Clear the value after successful login.
+The project uses the public upstream `subzeroid/instagrapi` release `3.2.26` (MIT; repository: https://github.com/subzeroid/instagrapi). The integration uses its documented `Client`, `load_settings()`, `login()`, and `dump_settings()` interfaces; the upstream library remains an installed dependency rather than a copied or vendored fork. Upstream installation requires Python 3.11 or newer.
+
+1. Install the isolated Python dependencies with `npm run setup:python`. This creates `.venv` and installs the pinned upstream dependency from `requirements.txt`.
+2. Keep `PYTHON_BIN=./.venv/bin/python` in `.env`. The bridge also auto-prefers `.venv/bin/python` when the value is the default `python3`.
+3. Put your own IG_USERNAME and IG_PASSWORD in the local .env.
+4. In the WhatsApp self-chat, send .igstatus or .iglogin.
+5. The bridge uses the upstream-supported session flow: load saved settings when present, call `Client.login()` to validate or refresh the session, then persist with `dump_settings()`.
+6. If Instagram requests a supported verification code, set IG_VERIFICATION_CODE locally in .env and retry. Clear the value after successful login.
+
+If the package is missing, the bridge now returns an actionable dependency error that identifies the interpreter path rather than a raw traceback. Run `npm run check:python-deps` to verify the interpreter, instagrapi, and Pillow without logging in.
 
 Some Instagram challenges must be completed in the official Instagram app. The bot does not bypass those checks. Do not repeatedly retry a failed login.
 
@@ -209,7 +212,8 @@ Pillow-readable images that are not JPEG are normalized to JPEG. Reels currently
 npm run check
 npm test
 npm run check:python
-# or all three:
+npm run check:python-deps
+# or all checks:
 npm run check:all
 ```
 

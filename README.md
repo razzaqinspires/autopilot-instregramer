@@ -1,6 +1,6 @@
 # AUTOPILOT INSTREGRAMER
 
-WhatsApp self-bot for publishing Instagram feed images and Reels. Version 0.5.0 uses Baileys 7.1.1 for WhatsApp and a local Python bridge with instagrapi password login.
+WhatsApp self-bot for publishing Instagram feed images and Reels. Version 0.5.1 uses Baileys 7.1.1 for WhatsApp and a local Python bridge with instagrapi password login.
 
 ## Stack
 
@@ -120,6 +120,10 @@ Example output fields:
 - Group: scope, group, groupId, sender, number, command.
 
 Set `LOG_LEVEL=info` for normal operation or `LOG_LEVEL=debug` for troubleshooting. Baileys protocol logs remain silent in either mode.
+
+### PN/LID identity resolution (v0.5.1)
+
+For incoming command logs, sender identity resolution prioritizes the phone-number fields exposed by Baileys: `remoteJidPn` for direct chats and `participantPn` for groups. It then checks `remoteJidAlt`, `participantAlt`, and the available sender/participant JID fields. If those fields contain only a LID, the handler tries Baileys' local `getPNForLID()` cache. It never converts the numeric portion of an `@lid` into a phone number. When WhatsApp does not provide a PN and Baileys has no cached mapping, the console reports `number=unresolved`; this is an upstream privacy/data availability limitation, not a value the bot can safely infer.
 
 ## Owner-controlled self-access
 

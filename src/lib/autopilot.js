@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { enqueuePost, listPosts } from './scheduler.js';
 import { renderWatermarkedVideo } from './video-editor.js';
 import { getLocalDateKey, selectNextPostingSlot, hasLockedHashtagMatch, validateContentRights } from './autopilot-policy.js';
-import { discoverHashtagCandidates } from './meta-discovery.js';
+import { detectAndWriteFontProfile } from './font-detector.js';
 import { logger } from './logger.js';
 
 const ROOT = path.resolve('./data/autopilot');
@@ -23,6 +23,8 @@ const DEFAULTS = Object.freeze({
   immediateFirst: true,
   firstImmediatePending: true,
   watermarkUsername: (process.env.AUTOPILOT_WATERMARK_USERNAME || '').replace(/^@/, '').trim(),
+  instagramUsername: '',
+  instagramUserId: '',
   fontFile: process.env.AUTOPILOT_FONT_FILE || '',
   seenSourceIds: [],
   lastScanAt: null,
@@ -91,7 +93,12 @@ async function initialize() {
     state = { ...DEFAULTS, updatedAt: new Date().toISOString() };
     await persist();
   }
+  const fontProfile = await detectAndWriteFontProfile(state.fontFile);
+  if (!state.fontFile || !(await import('node:fs/promises')).access(state.fontFile).then(() => true).catch(() => false)) {
+    state.fontFile = fontProfile.fontFile || '';
+  }
   initialized = true;
+  await persist();
 }
 
 async function readCandidate(mediaFile) {
@@ -192,6 +199,17 @@ export async function setAutopilotHashtags(value) {
   return getAutopilotStatus();
 }
 
+export async function syncAutopilotInstagramIdentity({ username, userId }) {
+  await initialize();
+  const normalized = String(username || '').replace(/^@/, '').trim();
+  if (!normalized) return getAutopilotStatus();
+  state.instagramUsername = normalized;
+  state.instagramUserId = String(userId || '').trim();
+  state.watermarkUsername = normalized;
+  await persist();
+  return getAutopilotStatus();
+}
+
 export async function getAutopilotStatus() {
   await initialize();
   const jobs = listPosts();
@@ -202,6 +220,10 @@ export async function getAutopilotStatus() {
     timezone: state.timezone,
     maxDailyPosts: state.maxDailyPosts,
     watermarkUsername: state.watermarkUsername,
+    instagramUsername: state.instagramUsername || null,
+    instagramUserId: state.instagramUserId || null,
+    fontFile: state.fontFile || null,
+    fontProfilePath: path.join(ROOT, 'font-profile.json'),
     firstImmediatePending: state.firstImmediatePending,
     seenCount: state.seenSourceIds.length,
     queuedCount: jobs.filter(job => job.status === 'queued').length,

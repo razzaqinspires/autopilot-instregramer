@@ -1,6 +1,6 @@
 # AUTOPILOT INSTREGRAMER
 
-WhatsApp self-bot for publishing Instagram feed images and Reels. Version 0.4.1 uses Baileys 7.1.1 for WhatsApp and a local Python bridge with instagrapi password login.
+WhatsApp self-bot for publishing Instagram feed images and Reels. Version 0.5.0 uses Baileys 7.1.1 for WhatsApp and a local Python bridge with instagrapi password login.
 
 ## Stack
 
@@ -104,9 +104,22 @@ If you configured another SESSION_DIR, move that exact directory instead. A fres
 
 This project pairs the owner's own WhatsApp account as the bot. Send commands to the account's own Message yourself / Pesan ke diri sendiri chat, not to another contact.
 
-The message handler intentionally accepts an outgoing (fromMe) command only when its destination is the logged-in account's own PN/LID self-chat. Outgoing messages to other contacts are ignored. Incoming commands from a separately configured owner number are checked through Baileys' PN/LID mappings. Group chats are ignored.
+The message handler accepts owner commands from the private self-chat and from groups. Private outgoing commands must target the logged-in account's own PN/LID self-chat. In groups, commands are accepted only when the sender resolves to the configured owner. All other senders are rejected.
 
 A message sent by you from your own phone to your own self-chat is marked fromMe=true on the linked device. The handler must allow this exact self-chat or the bot will ignore every command.
+
+## Console logging v0.5.0
+
+The console uses a compact colored application logger with timestamps and severity labels. Baileys' internal Pino protocol output is silenced separately so it does not flood the terminal. Application logs remain active.
+
+Only messages recognized as commands are logged; ordinary text and media-only messages are not logged. Private command logs show the sender display name and resolved phone number. Group command logs show the group subject, cropped group ID (the portion before the @ suffix), sender display name, and resolved phone number. Raw LID values and WhatsApp JID suffixes are not printed. Both `notify` and `append` message-upsert events are handled so commands sent by the linked account itself are not silently skipped; duplicate message IDs are suppressed.
+
+Example output fields:
+
+- Private: scope, sender, number, command.
+- Group: scope, group, groupId, sender, number, command.
+
+Set `LOG_LEVEL=info` for normal operation or `LOG_LEVEL=debug` for troubleshooting. Baileys protocol logs remain silent in either mode.
 
 ## Owner-controlled self-access
 

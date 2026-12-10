@@ -117,7 +117,7 @@ export function evaluateOwnerExpression(source) {
     if (token.type === 'identifier') {
       const constants = { pi: Math.PI, e: Math.E, true: true, false: false, null: null };
       if (Object.hasOwn(constants, token.value)) return constants[token.value];
-      if (peek().value !== '(') throw new Error('Nama tidak riconosciuto: ' + token.value);
+      if (peek().value !== '(') throw new Error('Nama tidak dikenali: ' + token.value);
       take();
       const args = [];
       if (peek().value !== ')') {

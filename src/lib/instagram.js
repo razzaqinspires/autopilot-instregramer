@@ -71,6 +71,11 @@ export async function getInstagramStatus() {
   return runBridge({ action: 'status' });
 }
 
+export async function getInstagramProfile() {
+  if (!instagramConfigured()) throw new Error('Set IG_USERNAME and IG_PASSWORD in .env.');
+  return runBridge({ action: 'profile' });
+}
+
 export async function publishImage({ filePath, caption }) {
   if (!instagramConfigured()) throw new Error('Set IG_USERNAME and IG_PASSWORD in .env.');
   return runBridge({ action: 'publish_image', media_path: filePath, caption });

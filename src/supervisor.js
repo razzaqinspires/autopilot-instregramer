@@ -38,6 +38,8 @@ process.umask(0o077);
 let lockToken = null;
 let watcher = null;
 let worker = null;
+let orphanCleanup = null;
+let orphanCleanupFailed = false;
 let shuttingDown = false;
 let shutdownPromise = null;
 let restartTimer = null;
@@ -102,8 +104,8 @@ async function waitForWorkerTreeExit(child, timeoutMs) {
     if (workerExited && !groupExists) return true;
     await delay(100);
   }
-  return child.exitCode !== null &&
-    (process.platform === 'win32' || !(await processExists(child.pid)));
+  return process.platform === 'win32' &&
+    (child.exitCode !== null || child.signalCode !== null);
 }
 
 async function terminateOrphanedWorkerTree(child) {
@@ -246,16 +248,22 @@ function onWorkerEnded(child, outcome) {
   }
 
   log('error', 'Bot worker exited unexpectedly', outcome);
-  void terminateOrphanedWorkerTree(child).then(stopped => {
+  const cleanup = terminateOrphanedWorkerTree(child);
+  orphanCleanup = cleanup;
+  void cleanup.then(stopped => {
     if (!stopped) {
+      orphanCleanupFailed = true;
       log('fatal', 'Orphaned worker subprocesses could not be stopped; refusing automatic replacement', { pid: child.pid });
       void shutdown(1);
       return;
     }
     scheduleCrashRecovery();
   }).catch(error => {
+    orphanCleanupFailed = true;
     log('fatal', 'Could not clean up orphaned worker subprocesses', { pid: child.pid, message: error.message });
     void shutdown(1);
+  }).finally(() => {
+    if (orphanCleanup === cleanup) orphanCleanup = null;
   });
 }
 
@@ -381,6 +389,8 @@ function scheduleCrashRecovery() {
 
 async function performWorkerRestart(reason, changedPaths) {
   if (shuttingDown) return;
+  if (orphanCleanup) await orphanCleanup.catch(() => {});
+  if (shuttingDown) return;
   if (crashTimer) {
     clearTimeout(crashTimer);
     crashTimer = null;
@@ -446,7 +456,11 @@ async function shutdown(exitCode = 0) {
       watcher = null;
     }
 
-    let workerStopped = true;
+    let workerStopped = !orphanCleanupFailed;
+    if (orphanCleanup) {
+      try { await orphanCleanup; }
+      catch { workerStopped = false; }
+    }
     try {
       await stopWorker('supervisor shutdown');
     } catch (error) {

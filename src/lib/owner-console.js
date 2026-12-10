@@ -374,6 +374,7 @@ export async function runOwnerCli(commandText) {
   if (commands.length > 8) {
     throw new Error('Maksimal 8 perintah dalam satu pesan. Pisahkan menjadi beberapa pesan.');
   }
+  if (commands.length === 1) return runOwnerCliSingle(commands[0]);
 
   const results = [];
   for (const command of commands) {

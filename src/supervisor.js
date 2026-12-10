@@ -239,6 +239,7 @@ function createWorkerEnvironment() {
 
 function onWorkerEnded(child, outcome) {
   if (worker !== child) return;
+  if (child.autopilotStabilityTimer) clearTimeout(child.autopilotStabilityTimer);
   worker = null;
 
   if (child.autopilotIntentionalStop || shuttingDown) {
@@ -284,7 +285,10 @@ function startWorker() {
   worker = child;
   child.autopilotIntentionalStop = false;
   child.once('spawn', () => {
-    crashAttempts = 0;
+    child.autopilotStabilityTimer = setTimeout(() => {
+      if (worker === child) crashAttempts = 0;
+    }, 30_000);
+    child.autopilotStabilityTimer.unref();
     log('info', 'Bot worker started', { pid: child.pid, supervisorPid: process.pid });
   });
   child.once('error', error => {

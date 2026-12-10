@@ -1,6 +1,6 @@
 # AUTOPILOT INSTREGRAMER
 
-**Current release: 0.9.0** — owner-only operator console (`=>` expression evaluator and `# AUTOPILOT INSTREGRAMER
+**Current release: 0.10.0** — singleton Chokidar supervisor with automatic worker hot reload, owner operator console, detailed Instagram profile card, and scheduled autopilot publishing.
 
  approved CLI), detailed Instagram profile card, persistent autopilot intake, and scheduled publishing.
 

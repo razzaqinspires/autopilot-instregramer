@@ -233,7 +233,8 @@ Default prefixes: ., !, #, /.
 | help | .help | Show available commands |
 | ping | .ping | Check bot response |
 | selfaccess | .selfaccess status/on/off | Owner control for self-chat access |
-| igstatus | .igstatus | Validate Instagram login and session |
+| igstatus | .igstatus | Validate Instagram login, session and account statistics |
+| igprofile | .igprofile / .profile | Show Instagram profile card, follower/following counts and account state |
 | iglogin | .iglogin | Login with password or restore session |
 | igpost | Image attachment + .igpost caption | Publish one feed image |
 | igreel | MP4 attachment + .igreel caption | Publish one Reel |

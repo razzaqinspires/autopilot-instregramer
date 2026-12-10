@@ -14,6 +14,7 @@ const WORKER_ENTRY = path.join(APP_ROOT, 'src', 'index.js');
 const SUPERVISOR_ENTRY = path.join(APP_ROOT, 'src', 'supervisor.js');
 const LOCK_DIR = path.join(APP_ROOT, 'data', 'runtime', 'supervisor.lock');
 const LOCK_OWNER_FILE = path.join(LOCK_DIR, 'owner.json');
+const SUPERVISOR_BOOTSTRAP_FILES = new Set(['src/supervisor.js', 'src/lib/supervisor-policy.js', 'package.json', 'package-lock.json', 'npm-shrinkwrap.json']);
 const WATCH_PATHS = [
   'src',
   'plugins',
@@ -347,6 +348,12 @@ async function performWorkerRestart(reason, changedPaths) {
   if (!shuttingDown) {
     startWorker();
     log('info', 'Hot reload completed', { reason, changedFiles: changedPaths.size });
+    const bootstrapChanges = [...changedPaths].filter(file => SUPERVISOR_BOOTSTRAP_FILES.has(file));
+    if (bootstrapChanges.length) {
+      log('warn', 'Supervisor bootstrap changed. Worker is refreshed, but restart the supervisor with Ctrl+C then npm start to load controller/dependency changes.', {
+        files: bootstrapChanges
+      });
+    }
   }
 }
 

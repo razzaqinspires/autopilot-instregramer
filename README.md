@@ -1,6 +1,6 @@
 # AUTOPILOT INSTREGRAMER
 
-**Current release: 0.7.4** — persistent hashtag-filtered autopilot intake, source-ID checkpoints, adaptive watermark rendering, and a three-post daily scheduler.
+**Current release: 0.8.0** — detailed Instagram profile card, authenticated account statistics, persistent hashtag-filtered autopilot intake, adaptive watermark rendering, and a three-post daily scheduler.
 
 WhatsApp self-bot for publishing Instagram feed images and Reels. Version 0.6.1 adds reproducible Python environment setup and interpreter detection for the Instagram bridge; version 0.6.0 introduced the persistent, owner-controlled publishing queue.
 
@@ -185,6 +185,13 @@ On Termux/Android, the setup script installs the native `python-pillow` package 
 If the package is missing, the bridge now returns an actionable dependency error that identifies the interpreter path rather than a raw traceback. Run `npm run check:python-deps` to verify the interpreter, instagrapi, and Pillow without logging in.
 
 Some Instagram challenges must be completed in the official Instagram app. The bot does not bypass those checks. Do not repeatedly retry a failed login.
+
+
+## Instagram profile card v0.8.0
+
+Use `.igprofile` (or `.profile`) in the owner's WhatsApp self-chat to load the authenticated Instagram account profile. The response displays the account name and username, user ID, follower count, following count, media count, public/private visibility, verification flag, biography, external link, profile URL, profile-photo URL, local session status, client version, app profile, and check timestamp. `.igstatus` and `.iglogin` also report the account statistics after successful authentication.
+
+The profile lookup uses the logged-in account's own account-info endpoint. Counts are the values returned by Instagram at check time; this command does not enumerate, export, or inspect individual followers. A successful response confirms that the local client authenticated and that a session file was saved; it does not guarantee that every Instagram feature is available.
 
 ## Instagram Autopilot v0.7.1
 

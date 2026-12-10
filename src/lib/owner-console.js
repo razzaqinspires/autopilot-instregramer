@@ -300,7 +300,7 @@ export function getOwnerCliHelp() {
   ].join('\n');
 }
 
-export async function runOwnerCli(commandText) {
+async function runOwnerCliSingle(commandText) {
   const command = String(commandText || '').trim();
   if (!command || command === 'help') return getOwnerCliHelp();
   if (command.includes('\n') || command.includes('\r') || command.length > 100) {
@@ -352,4 +352,36 @@ export async function runOwnerCli(commandText) {
     return '$ ' + command + '\nexit: ' + (Number.isInteger(error.code) ? error.code : 'error') + '\n' +
       output.slice(0, MAX_OUTPUT_LENGTH);
   }
+}
+
+
+/**
+ * Accept multiple allowlisted commands in one WhatsApp message.
+ * Each line is still validated independently and executed sequentially.
+ */
+export async function runOwnerCli(commandText) {
+  const input = String(commandText || '').trim();
+  if (!input) return getOwnerCliHelp();
+
+  const commands = input
+    .split(/\\r?\\n/)
+    .map(line => line.trim())
+    .filter(Boolean)
+    .map(line => line.replace(/^\\$\\s*/, '').trim());
+
+  if (commands.length > 8) {
+    throw new Error('Maksimal 8 perintah dalam satu pesan. Pisahkan menjadi beberapa pesan.');
+  }
+
+  const results = [];
+  for (const command of commands) {
+    if (!command) continue;
+    try {
+      results.push(await runOwnerCliSingle(command));
+    } catch (error) {
+      results.push('$ ' + command + '\\nexit: rejected\\n' + error.message);
+    }
+  }
+
+  return results.join('\\n\\n');
 }

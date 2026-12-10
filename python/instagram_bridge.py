@@ -95,15 +95,41 @@ def main() -> None:
         action = request.get("action")
         client = get_client()
 
-        if action == "status":
+        if action in {"status", "profile"}:
             from importlib.metadata import version as package_version
+            account = client.account_info()
+
+            def account_field(name: str, default: Any = None) -> Any:
+                value = getattr(account, name, default)
+                if value is None:
+                    return default
+                if name in {"pk", "follower_count", "following_count", "media_count"}:
+                    try:
+                        return int(value)
+                    except (TypeError, ValueError):
+                        return default
+                if name == "profile_pic_url":
+                    return str(value)
+                return value
+
             emit({
                 "ok": True,
-                "username": client.username,
-                "user_id": str(client.user_id),
+                "authenticated": True,
+                "username": account_field("username", client.username),
+                "user_id": str(account_field("pk", client.user_id)),
+                "full_name": account_field("full_name", ""),
+                "biography": account_field("biography", ""),
+                "profile_pic_url": account_field("profile_pic_url"),
+                "follower_count": account_field("follower_count", 0),
+                "following_count": account_field("following_count", 0),
+                "media_count": account_field("media_count", 0),
+                "is_private": bool(account_field("is_private", False)),
+                "is_verified": bool(account_field("is_verified", False)),
+                "external_url": account_field("external_url", ""),
                 "session_saved": True,
                 "instagrapi_version": package_version("instagrapi"),
                 "app_version": client.device_settings.get("app_version"),
+                "checked_at": __import__("datetime").datetime.now().astimezone().isoformat(),
             })
 
         media_path = Path(str(request.get("media_path", ""))).expanduser().resolve()

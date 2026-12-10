@@ -1,6 +1,6 @@
 # AUTOPILOT INSTREGRAMER
 
-**Current release: 0.10.1** — session-only Instagram profile checks, serialized bridge operations, sanitized CAA login diagnostics, and Chokidar hot reload.
+**Current release: 0.10.2** — session-only Instagram profile checks, serialized bridge operations, sanitized CAA login diagnostics, and Chokidar hot reload.
 
 
 WhatsApp self-bot for publishing Instagram feed images and Reels. Version 0.6.1 adds reproducible Python environment setup and interpreter detection for the Instagram bridge; version 0.6.0 introduced the persistent, owner-controlled publishing queue.
@@ -428,9 +428,11 @@ If the package is missing, the bridge now returns an actionable dependency error
 Some Instagram challenges must be completed in the official Instagram app. The bot does not bypass those checks. Do not repeatedly retry a failed login.
 
 
- accepts only exact commands from a built-in allowlist. Use `$ help` to show the current list. The available commands include system/version checks, project directory listing, disk information, Git status/log/pull, `npm test`, and `npm run check:all`.
+ accepts only exact commands from a built-in owner-maintenance allowlist. Use the $ help command to show the current list. It includes system and disk diagnostics, Git status/log/diff/fetch/pull, npm dependency and project checks, Python environment checks, the project-aware Instagram dependency installer, and project-local directory creation.
 
-Commands are started as fixed executable + argument arrays with no shell, no user-supplied command arguments, a fixed project working directory, a restricted environment, execution timeouts, and capped output. Arbitrary commands, shell pipelines, redirection, command substitution, and paths are rejected. A successful `git pull` changes the working tree but does not hot-reload the running Node process; restart the bot afterward.
+The npm install command runs with --ignore-scripts --no-audit --no-fund --package-lock=false. The pip install --upgrade instagrapi shortcut delegates to npm run setup:python, which installs the pinned requirements.txt into the project's .venv and retains the Termux-specific setup. It does not install into the global Termux Python. pip list, pip show instagrapi, and pip check only inspect .venv.
+
+The mkdir -p <path> command accepts only a relative path inside the project. Absolute paths, parent traversal (..), and symbolic-link path components are rejected. Commands execute as fixed executable + argument arrays with shell: false, a fixed project working directory, a restricted environment, execution timeouts, and capped output. Arbitrary commands, custom arguments, shell pipelines, redirection, command substitution, and unrestricted file access remain blocked. The supervisor hot-reloads watched source files; changes to package/dependency manifests may require a controlled supervisor restart.
 
 **Security note:** unrestricted remote JavaScript or shell execution is intentionally not provided. An unrestricted operator would turn a compromised WhatsApp linked-device session into unrestricted host access, including local Instagram credentials, session files, and other data. Keep Termux and the WhatsApp linked-device account protected.
 

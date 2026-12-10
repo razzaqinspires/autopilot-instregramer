@@ -1,6 +1,6 @@
 # AUTOPILOT INSTREGRAMER
 
-**Current release: 0.10.0** — singleton Chokidar supervisor with automatic worker hot reload, owner operator console, detailed Instagram profile card, and scheduled autopilot publishing.
+**Current release: 0.10.1** — session-only Instagram profile checks, serialized bridge operations, sanitized CAA login diagnostics, and Chokidar hot reload.
 
 
 WhatsApp self-bot for publishing Instagram feed images and Reels. Version 0.6.1 adds reproducible Python environment setup and interpreter detection for the Instagram bridge; version 0.6.0 introduced the persistent, owner-controlled publishing queue.
@@ -433,6 +433,30 @@ Some Instagram challenges must be completed in the official Instagram app. The b
 Commands are started as fixed executable + argument arrays with no shell, no user-supplied command arguments, a fixed project working directory, a restricted environment, execution timeouts, and capped output. Arbitrary commands, shell pipelines, redirection, command substitution, and paths are rejected. A successful `git pull` changes the working tree but does not hot-reload the running Node process; restart the bot afterward.
 
 **Security note:** unrestricted remote JavaScript or shell execution is intentionally not provided. An unrestricted operator would turn a compromised WhatsApp linked-device session into unrestricted host access, including local Instagram credentials, session files, and other data. Keep Termux and the WhatsApp linked-device account protected.
+
+
+## Instagram session validation and login safety v0.10.1
+
+The Instagram command flow separates session validation from password authentication:
+
+- `.igstatus`, `.profile`, and `.igprofile` restore the saved session using `login_by_sessionid()` and read the account profile. They do not call `Client.login(username, password)` and never start a password-login/CAA flow.
+- `.iglogin` is the only WhatsApp command that starts an explicit username/password login. A local two-minute cooldown and single-flight guard prevent repeated login submissions.
+- `.igpost` and `.igreel` use the saved session. When the session is missing or rejected, they stop and ask the owner to use `.iglogin`; they do not silently start a password login.
+- All Python bridge requests are serialized in the Node process and also protected by a filesystem lock, preventing concurrent writes to the same session file.
+- Profile/status snapshots are shared for 20 seconds to avoid repeated account-info requests from alias commands.
+- The session loader preserves the app/device profile stored with the session. It does not force `override_app_version=True` on every request.
+- Login failures include a sanitized diagnostic summary: package/Python version, app profile, saved-session presence, HTTP status, and selected CAA outcome flags. Raw responses, cookies, session IDs, credentials, and verification codes are never emitted.
+
+The repository pins `instagrapi==3.2.26`. Its 2026-12-05 release notes do not describe a password-login/CAA fix. Upstream documentation says that `needs_upgrade` can be the legacy fallback error after an earlier CAA response; that error by itself does not identify why CAA failed. Do not repeatedly retry, rotate app profiles, or rotate proxies based only on that message. Inspect the account in the official Instagram app and preserve the sanitized diagnostics from one necessary login attempt.
+
+To verify the current Python environment without logging in:
+
+```bash
+npm run check:python-deps
+npm run check:python
+```
+
+After a failed `.iglogin`, do not send it repeatedly. `.igstatus` and `.profile` are now read-only session checks and will not re-attempt password login.
 
 ## Instagram profile card v0.8.0
 

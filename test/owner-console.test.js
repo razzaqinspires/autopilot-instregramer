@@ -82,10 +82,14 @@ test('owner CLI accepts sequential newline-separated commands with optional doll
   assert.match(output, /\$ npm --version\nexit: 0/);
   assert.match(output, /OWNER EXEC/);
 
-  const partial = await runOwnerCli('node --version\n$ npm install random-package\n$ npm --version');
-  assert.match(partial, /node --version/);
-  assert.match(partial, /npm install random-package\nexit: rejected/);
-  assert.match(partial, /npm --version/);
+  await assert.rejects(
+    () => runOwnerCli('node --version\n$ npm install random-package\n$ npm --version'),
+    /Batch ditolak: baris 2/
+  );
+  await assert.rejects(
+    () => runOwnerCli('git pull\nexit: 0\nAlready up to date.\nFrom https://github.com/example/repo'),
+    /Batch ditolak/
+  );
 
   await assert.rejects(
     () => runOwnerCli(Array(9).fill('node --version').join('\n')),

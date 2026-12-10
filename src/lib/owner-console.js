@@ -1,5 +1,8 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { access, lstat, mkdir, realpath } from 'node:fs/promises';
+import { constants as fsConstants } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
 
 const execFileAsync = promisify(execFile);
 const MAX_EXPRESSION_LENGTH = 512;
@@ -163,19 +166,101 @@ const CLI_COMMANDS = Object.freeze({
   'pwd': { file: 'pwd', args: [], timeout: 5000 },
   'ls': { file: 'ls', args: ['-la'], timeout: 5000 },
   'df': { file: 'df', args: ['-h'], timeout: 10000 },
+  'du -sh': { file: 'du', args: ['-sh', '.'], timeout: 10000 },
+  'free -h': { file: 'free', args: ['-h'], timeout: 5000 },
   'uname': { file: 'uname', args: ['-a'], timeout: 5000 },
   'date': { file: 'date', args: [], timeout: 5000 },
   'uptime': { file: 'uptime', args: [], timeout: 5000 },
   'whoami': { file: 'whoami', args: [], timeout: 5000 },
   'node --version': { file: 'node', args: ['--version'], timeout: 5000 },
   'npm --version': { file: 'npm', args: ['--version'], timeout: 10000 },
+  'npm run': { file: 'npm', args: ['run'], timeout: 15000 },
+  'npm install': {
+    file: 'npm',
+    args: ['install', '--ignore-scripts', '--no-audit', '--no-fund', '--package-lock=false'],
+    timeout: 300000
+  },
+  'npm run setup:python': { file: 'npm', args: ['run', 'setup:python'], timeout: 600000 },
+  'npm run check': { file: 'npm', args: ['run', 'check'], timeout: 90000 },
+  'npm run check:python': { file: 'npm', args: ['run', 'check:python'], timeout: 120000 },
+  'npm run check:python-deps': { file: 'npm', args: ['run', 'check:python-deps'], timeout: 30000 },
+  'npm test': { file: 'npm', args: ['test'], timeout: 120000 },
+  'npm run check:all': { file: 'npm', args: ['run', 'check:all'], timeout: 180000 },
+  'npm ls --depth=0': { file: 'npm', args: ['ls', '--depth=0'], timeout: 30000 },
+  'npm cache verify': { file: 'npm', args: ['cache', 'verify'], timeout: 60000 },
+  'pip install --upgrade instagrapi': {
+    file: 'npm',
+    args: ['run', 'setup:python'],
+    timeout: 600000
+  },
+  'python -m pip install --upgrade instagrapi': {
+    file: 'npm',
+    args: ['run', 'setup:python'],
+    timeout: 600000
+  },
   'python --version': { file: 'python3', args: ['--version'], timeout: 10000 },
   'git status': { file: 'git', args: ['status', '--short', '--branch'], timeout: 10000 },
   'git log': { file: 'git', args: ['log', '-5', '--oneline'], timeout: 10000 },
-  'git pull': { file: 'git', args: ['pull', '--ff-only', 'origin', 'main'], timeout: 90000 },
-  'npm test': { file: 'npm', args: ['test'], timeout: 90000 },
-  'npm run check:all': { file: 'npm', args: ['run', 'check:all'], timeout: 120000 }
+  'git diff --stat': { file: 'git', args: ['diff', '--stat'], timeout: 10000 },
+  'git diff --check': { file: 'git', args: ['diff', '--check'], timeout: 10000 },
+  'git fetch origin': { file: 'git', args: ['fetch', 'origin'], timeout: 90000 },
+  'git pull': { file: 'git', args: ['pull', '--ff-only', 'origin', 'main'], timeout: 90000 }
 });
+
+const PIP_READ_COMMANDS = Object.freeze({
+  'pip --version': ['--version'],
+  'pip list': ['list'],
+  'pip show instagrapi': ['show', 'instagrapi'],
+  'pip check': ['check']
+});
+
+function getMkdirPath(command) {
+  if (!command.startsWith('mkdir')) return null;
+  const match = /^mkdir -p ([A-Za-z0-9._/-]+)$/.exec(command);
+  if (!match) throw new Error('Gunakan: mkdir -p <path-relatif-di-dalam-project>.');
+  const segments = match[1].split('/');
+  if (segments.some(segment => !segment || segment === '.' || segment === '..')) {
+    throw new Error('Path mkdir tidak valid. Path absolut dan traversal ../ ditolak.');
+  }
+  return match[1];
+}
+
+function isInside(parent, target) {
+  const relativePath = relative(parent, target);
+  return relativePath === '' ||
+    (!relativePath.startsWith('..' + process.platform === 'win32' ? '\\' : '/') &&
+      relativePath !== '..' &&
+      !relativePath.startsWith('/'));
+}
+
+async function createProjectDirectory(relativePath) {
+  const root = await realpath(process.cwd());
+  const segments = relativePath.split('/');
+  let current = root;
+
+  for (const segment of segments) {
+    current = join(current, segment);
+    try {
+      const info = await lstat(current);
+      if (info.isSymbolicLink()) {
+        throw new Error('mkdir menolak symbolic link di dalam path project.');
+      }
+      if (!info.isDirectory()) {
+        throw new Error('Path sudah ada tetapi bukan direktori: ' + relativePath);
+      }
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+      await mkdir(current, { mode: 0o700 });
+    }
+  }
+
+  const resolved = await realpath(current);
+  const relativePathCheck = relative(root, resolved);
+  if (relativePathCheck === '..' || relativePathCheck.startsWith('../') || resolve(root, relativePathCheck) !== resolved) {
+    throw new Error('Path mkdir keluar dari direktori project.');
+  }
+  return relativePathCheck || '.';
+}
 
 export function getOwnerCliHelp() {
   return [
@@ -184,20 +269,42 @@ export function getOwnerCliHelp() {
     '$ pwd',
     '$ ls',
     '$ df',
+    '$ du -sh',
+    '$ free -h',
     '$ uname',
     '$ date',
     '$ uptime',
     '$ whoami',
     '$ node --version',
     '$ npm --version',
+    '$ npm run',
+    '$ npm install',
+    '$ npm run setup:python',
+    '$ npm run check',
+    '$ npm run check:python',
+    '$ npm run check:python-deps',
+    '$ npm test',
+    '$ npm run check:all',
+    '$ npm ls --depth=0',
+    '$ npm cache verify',
+    '$ pip --version',
+    '$ pip list',
+    '$ pip show instagrapi',
+    '$ pip check',
+    '$ pip install --upgrade instagrapi',
     '$ python --version',
     '$ git status',
     '$ git log',
+    '$ git diff --stat',
+    '$ git diff --check',
+    '$ git fetch origin',
     '$ git pull',
-    '$ npm test',
-    '$ npm run check:all',
+    '$ mkdir -p <path-relatif-di-dalam-project>',
     '',
-    'Perintah berjalan tanpa shell, hanya di direktori project. Perintah di luar daftar ditolak.'
+    'pip install --upgrade instagrapi menjalankan npm run setup:python agar paket dipasang ke .venv sesuai requirements.txt dan konfigurasi Termux.',
+    'pip list/show/check hanya membaca environment .venv. Jalankan instalasi project terlebih dahulu bila .venv belum tersedia.',
+    'npm install memakai --ignore-scripts. mkdir hanya membuat direktori di dalam project.',
+    'Semua perintah dijalankan tanpa shell, dengan executable dan argumen tetap. Perintah lain ditolak.'
   ].join('\n');
 }
 
@@ -207,7 +314,24 @@ export async function runOwnerCli(commandText) {
   if (command.includes('\n') || command.includes('\r') || command.length > 100) {
     throw new Error('Masukkan satu perintah CLI yang diizinkan.');
   }
-  const spec = CLI_COMMANDS[command];
+
+  const mkdirPath = getMkdirPath(command);
+  if (mkdirPath !== null) {
+    const created = await createProjectDirectory(mkdirPath);
+    return '$ ' + command + '\nexit: 0\nDirectory ready: ' + created;
+  }
+
+  let spec = CLI_COMMANDS[command];
+  if (!spec && Object.hasOwn(PIP_READ_COMMANDS, command)) {
+    const python = resolve(process.cwd(), '.venv', 'bin', 'python');
+    try {
+      await access(python, fsConstants.X_OK);
+    } catch {
+      throw new Error('Environment .venv belum tersedia. Jalankan: $ pip install --upgrade instagrapi');
+    }
+    spec = { file: python, args: ['-m', 'pip', ...PIP_READ_COMMANDS[command]], timeout: 30000 };
+  }
+
   if (!spec) throw new Error('Perintah tidak ada di allowlist. Kirim $ help untuk daftar.');
   const env = {
     PATH: process.env.PATH || '/usr/bin:/bin',
@@ -217,6 +341,7 @@ export async function runOwnerCli(commandText) {
     LANG: process.env.LANG || 'C',
     CI: '1'
   };
+
   try {
     const result = await execFileAsync(spec.file, spec.args, {
       cwd: process.cwd(),
@@ -236,4 +361,3 @@ export async function runOwnerCli(commandText) {
       output.slice(0, MAX_OUTPUT_LENGTH);
   }
 }
-

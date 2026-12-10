@@ -50,7 +50,7 @@ Password login is performed locally on the machine running the bot. The Instagra
 ```bash
 git clone https://github.com/razzaqinspires/autopilot-instregramer.git
 cd autopilot-instregramer
-npm install
+npm install --ignore-scripts --no-audit --no-fund --package-lock=false
 npm run setup:python
 
 # Create local config only if one does not already exist.
@@ -189,6 +189,21 @@ If the package is missing, the bridge now returns an actionable dependency error
 Some Instagram challenges must be completed in the official Instagram app. The bot does not bypass those checks. Do not repeatedly retry a failed login.
 
 
+
+
+## Singleton Chokidar supervisor and hot reload v0.10.0
+
+Use `npm start` (or `npm run dev`) to start the supervisor. Do not run `node src/index.js` directly. The supervisor owns one bot worker and one Chokidar watcher. When `$ git pull` changes runtime source, the watcher waits for writes to settle, batches events for 2.2 seconds, stops the old worker, confirms its exit, then starts exactly one replacement. It never intentionally overlaps old and new bot workers.
+
+A per-project exclusive lock is stored under `data/runtime/supervisor.lock` with restrictive filesystem permissions. A second `npm start` for the same project is rejected. Stale-lock recovery checks the recorded PID and Linux process metadata; unverifiable locks are left untouched rather than deleted. The worker verifies its supervisor parent and exits if it becomes orphaned. Restart attempts use bounded exponential backoff.
+
+Watched paths are `src/`, `plugins/`, `python/`, `scripts/`, `package.json`, `package-lock.json`, `npm-shrinkwrap.json`, and `requirements.txt`. Runtime state, credentials, WhatsApp sessions, Instagram sessions, `.env`, `node_modules/`, `.venv/`, `data/`, `.git/`, build output, and documentation are excluded.
+
+If an npm dependency manifest changes during a pull, the supervisor refreshes Node packages with `npm install --no-save --ignore-scripts --no-audit --no-fund --package-lock=false` before restarting the worker. Dependency lifecycle scripts are deliberately disabled. Native dependencies that require install scripts may need a separately reviewed installation. Changes to Python dependency declarations do not trigger an automatic pip installation; run `npm run setup:python` explicitly after reviewing those changes.
+
+The worker is refreshed automatically when application source changes. Changes to the supervisor itself, its watch policy, or the supervisor's Chokidar dependency also require one controlled supervisor restart: press Ctrl+C in the terminal and run `npm start` again. The current worker is still refreshed by the pull before that notice is printed.
+
+The terminal shows one long-lived supervisor and at most one active bot worker. During reload, the previous worker must exit before its replacement starts. If the old worker cannot be confirmed stopped, the supervisor refuses to start another copy. A watcher error stops the supervisor rather than silently continuing with stale code.
 
 ## Owner & bot operator console v0.9.0
 

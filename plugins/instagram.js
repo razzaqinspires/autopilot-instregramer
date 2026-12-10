@@ -1,8 +1,14 @@
-import { getInstagramStatus, getInstagramProfile, instagramConfigured } from '../src/lib/instagram.js';
+import {
+  getInstagramStatus,
+  getInstagramProfile,
+  loginInstagram,
+  instagramConfigured
+} from '../src/lib/instagram.js';
 import { publishFromMessage } from '../src/handlers/message.js';
 import { syncAutopilotInstagramIdentity } from '../src/lib/autopilot.js';
 
 const number = value => new Intl.NumberFormat('id-ID').format(Number(value || 0));
+
 const profileCard = profile => {
   const username = String(profile.username || 'unknown').replace(/^@/, '');
   const name = profile.full_name || username;
@@ -18,6 +24,7 @@ const profileCard = profile => {
     '┌ ACCOUNT OVERVIEW',
     '│ Login       : ' + (profile.authenticated ? 'VALID / AKTIF' : 'TIDAK TERVERIFIKASI'),
     '│ Sesi lokal  : ' + (profile.session_saved ? 'TERSIMPAN' : 'TIDAK TERSEDIA'),
+    '│ Validasi    : ' + (profile.session_validation || 'unknown'),
     '│ Visibilitas : ' + (profile.is_private ? 'PRIVATE' : 'PUBLIC'),
     '│ Verifikasi  : ' + (profile.is_verified ? 'TERVERIFIKASI' : 'BELUM TERVERIFIKASI'),
     '└────────────────────',
@@ -38,33 +45,49 @@ const profileCard = profile => {
   ].filter(Boolean).join('\n');
 };
 
+async function sendProfile(context, { force = false, heading = 'Profil Instagram' } = {}) {
+  const profile = await getInstagramProfile({ force });
+  const autopilot = await syncAutopilotInstagramIdentity({
+    username: profile.username,
+    userId: profile.user_id
+  });
+  await context.reply(
+    heading + '\n' + profileCard(profile) +
+    '\n\nAutopilot watermark: @' + (autopilot.watermarkUsername || '-') +
+    '\nFont: ' + (autopilot.fontFile || 'fallback FFmpeg Sans')
+  );
+}
+
 export default {
   name: 'instagram-publisher',
   commands: ['igstatus', 'iglogin', 'igprofile', 'profile', 'igpost', 'igreel'],
   ownerOnly: true,
   async execute(context) {
     const { command, rawArgs, reply } = context;
-    if (command === 'igprofile' || command === 'profile') {
+
+    if (command === 'profile' || command === 'igprofile') {
       if (!instagramConfigured()) {
         await reply('Login Instagram belum dikonfigurasi. Isi IG_USERNAME dan IG_PASSWORD di .env pada server.');
         return;
       }
-      await reply('Memuat profil Instagram dan memeriksa status autentikasi...');
-      const profile = await getInstagramProfile();
-      await syncAutopilotInstagramIdentity({ username: profile.username, userId: profile.user_id });
-      await reply(profileCard(profile));
+      await reply('Memeriksa sesi Instagram tersimpan. Tidak ada password login yang dikirim untuk pemeriksaan profil...');
+      await sendProfile(context, { heading: 'STATUS SESI INSTAGRAM' });
       return;
     }
-    if (command === 'igstatus' || command === 'iglogin') {
+
+    if (command === 'igstatus') {
       if (!instagramConfigured()) {
         await reply('Login Instagram belum dikonfigurasi. Isi IG_USERNAME dan IG_PASSWORD di .env pada server.');
         return;
       }
-      await reply('Memvalidasi login Instagram dan memulihkan sesi tersimpan...');
+      await reply('Memvalidasi sesi lokal Instagram tanpa memulai password login...');
       const status = await getInstagramStatus();
-      const autopilot = await syncAutopilotInstagramIdentity({ username: status.username, userId: status.user_id });
+      const autopilot = await syncAutopilotInstagramIdentity({
+        username: status.username,
+        userId: status.user_id
+      });
       await reply([
-        'Login Instagram berhasil.',
+        'Instagram session: VALID',
         'Username: @' + status.username,
         'User ID: ' + status.user_id,
         'Pengikut: ' + number(status.follower_count),
@@ -73,13 +96,40 @@ export default {
         'Privasi: ' + (status.is_private ? 'Private' : 'Public'),
         'Verifikasi: ' + (status.is_verified ? 'Terverifikasi' : 'Tidak'),
         'Sesi lokal: ' + (status.session_saved ? 'tersimpan' : 'tidak tersedia'),
+        'Validasi: ' + (status.session_validation || 'sessionid'),
         'instagrapi: ' + (status.instagrapi_version || 'unknown'),
         'App profile: ' + (status.app_version || 'default'),
-        'Autopilot watermark: @' + autopilot.watermarkUsername,
-        'Font: ' + (autopilot.fontFile || 'fallback FFmpeg Sans')
+        'Autopilot watermark: @' + (autopilot.watermarkUsername || '-')
       ].join('\n'));
       return;
     }
+
+    if (command === 'iglogin') {
+      if (!instagramConfigured()) {
+        await reply('Login Instagram belum dikonfigurasi. Isi IG_USERNAME dan IG_PASSWORD di .env pada server.');
+        return;
+      }
+      await reply('Memulai satu percobaan autentikasi password Instagram. Jangan kirim .iglogin berulang kali...');
+      const result = await loginInstagram();
+      const autopilot = await syncAutopilotInstagramIdentity({
+        username: result.username,
+        userId: result.user_id
+      });
+      await reply([
+        'Login Instagram berhasil.',
+        'Username: @' + result.username,
+        'User ID: ' + result.user_id,
+        'Pengikut: ' + number(result.follower_count),
+        'Mengikuti: ' + number(result.following_count),
+        'Postingan: ' + number(result.media_count),
+        'Status sesi: tersimpan dan tervalidasi',
+        'instagrapi: ' + (result.instagrapi_version || 'unknown'),
+        'App profile: ' + (result.app_version || 'default'),
+        'Autopilot watermark: @' + (autopilot.watermarkUsername || '-')
+      ].join('\n'));
+      return;
+    }
+
     if (!rawArgs) {
       await reply(`Caption wajib diisi.\nContoh: ${context.config.prefixes[0]}${command} Caption postingan #hashtag`);
       return;

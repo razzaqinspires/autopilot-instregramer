@@ -1,6 +1,8 @@
 # AUTOPILOT INSTREGRAMER
 
-**Current release: 0.8.0** — detailed Instagram profile card, authenticated account statistics, persistent hashtag-filtered autopilot intake, adaptive watermark rendering, and a three-post daily scheduler.
+**Current release: 0.9.0** — owner-only operator console (`=>` expression evaluator and `# AUTOPILOT INSTREGRAMER
+
+ approved CLI), detailed Instagram profile card, persistent autopilot intake, and scheduled publishing.
 
 WhatsApp self-bot for publishing Instagram feed images and Reels. Version 0.6.1 adds reproducible Python environment setup and interpreter detection for the Instagram bridge; version 0.6.0 introduced the persistent, owner-controlled publishing queue.
 
@@ -186,6 +188,223 @@ If the package is missing, the bridge now returns an actionable dependency error
 
 Some Instagram challenges must be completed in the official Instagram app. The bot does not bypass those checks. Do not repeatedly retry a failed login.
 
+
+
+## Owner & bot operator console v0.9.0
+
+The operators below are accepted only when all conditions are true: the sender resolves to an authorized owner, the command is an outgoing message from the linked bot account (`key.fromMe=true`), and the destination is that account's own private self-chat. Group chats and commands sent by an owner from another chat are rejected. The feature also follows the persisted self-access switch.
+
+### Expression evaluator
+
+`=>` evaluates a small, purpose-built expression language. Examples:
+
+```text
+=> 1 + 2 * 3
+=> sqrt(144) + pow(2, 8)
+=> upper("autopilot")
+=> len("hello")
+```
+
+Supported operators: `+`, `-`, `*`, `/`, `%`, `**`, parentheses, numeric constants (`pi`, `e`) and simple literals. Approved functions include common math functions plus `len`, `upper`, and `lower`. It is not JavaScript eval: it does not expose Node.js globals, process access, file access, modules, network APIs, or arbitrary function calls.
+
+### CLI operator
+
+`# AUTOPILOT INSTREGRAMER
+
+**Current release: 0.9.0** — owner-only operator console (`=>` expression evaluator and `# AUTOPILOT INSTREGRAMER
+
+ approved CLI), detailed Instagram profile card, persistent autopilot intake, and scheduled publishing.
+
+WhatsApp self-bot for publishing Instagram feed images and Reels. Version 0.6.1 adds reproducible Python environment setup and interpreter detection for the Instagram bridge; version 0.6.0 introduced the persistent, owner-controlled publishing queue.
+
+## Release 0.6.1
+
+- Pin the maintained upstream `instagrapi` dependency to 3.2.26.
+- Add `npm run setup:python` and `npm run check:python-deps`.
+- Prefer the project `.venv` when the configured interpreter is the generic `python3` default.
+- Return structured setup guidance when `instagrapi` or Pillow is missing instead of an uncaught import traceback.
+- Add Termux-specific installation for native Pillow and Android dependency wheels.
+
+## Stack
+
+- Node.js 20+ — WhatsApp WebSocket and dynamic ESM plugins
+- Baileys 7.1.1 — WhatsApp linked-device connection
+- Python 3.11+ — Instagram client bridge
+- instagrapi 3.2.26 — pinned upstream Instagram private/mobile API wrapper
+
+## Important compatibility and account-risk notice
+
+Baileys is an unofficial WhatsApp Web protocol library, not a WhatsApp-supported API. The WhatsApp Web protocol can change and cause authentication or connection failures.
+
+instagrapi is an unofficial, reverse-engineered Instagram client, not an API endorsed by Meta. Instagram can change its private endpoints at any time. Automated login or publishing may trigger a checkpoint, 2FA, rate limits, temporary restrictions, or account logout. Use only accounts you own. Do not use this project for spam, scraping, mass engagement, or bypassing platform security controls.
+
+Password login is performed locally on the machine running the bot. The Instagram password is read from .env, never embedded in source code, command-line arguments, WhatsApp messages, or Git commits. After a successful login, instagrapi stores a reusable session in data/private/instagram-session.json; protect that file like a password.
+
+## Environment-file policy
+
+- .env.example is the tracked template.
+- A real .env is local configuration and must remain untracked.
+- .gitignore ignores .env and .env.*, with an explicit exception for .env.example.
+- git pull does not replace an ignored, untracked .env file.
+- Never copy .env.example over an existing .env.
+
+## Requirements
+
+- Node.js 20+
+- Python 3.11+
+- pip
+- Your own WhatsApp account
+- Your own Instagram account
+
+## Installation
+
+```bash
+git clone https://github.com/razzaqinspires/autopilot-instregramer.git
+cd autopilot-instregramer
+npm install
+npm run setup:python
+
+# Create local config only if one does not already exist.
+[ -f .env ] || cp .env.example .env
+nvim .env
+```
+
+Set these values in .env:
+
+```dotenv
+OWNER_NUMBER=your_owner_whatsapp_number_in_international_digits
+PAIRING_NUMBER=the_whatsapp_account_to_link_in_international_digits
+WHATSAPP_AUTH_MODE=pairing
+IG_USERNAME=your_own_instagram_username
+IG_PASSWORD=your_instagram_password
+IG_VERIFICATION_CODE=
+IG_SESSION_FILE=./data/private/instagram-session.json
+PYTHON_BIN=./.venv/bin/python
+```
+
+For an Indonesian number, use 62 plus the mobile number without the leading 0, spaces, or +. A number beginning 08... should be entered as 628.... OWNER_NUMBER and PAIRING_NUMBER must each resolve to 8–15 digits. OWNER_NUMBER and PAIRING_NUMBER may be different. Both numbers are authorized to run owner commands: OWNER_NUMBER is the external controller, while PAIRING_NUMBER is the WhatsApp account linked to the bot. Any other number is rejected. If both roles use one account, set both values to the same number. An empty PAIRING_NUMBER falls back to OWNER_NUMBER.
+
+WHATSAPP_AUTH_MODE accepts:
+- pairing — prints an 8-character phone-number pairing code (default).
+- qr — prints a QR code in the terminal.
+
+Never paste your Instagram password or verification code into this repository, GitHub Issues, or this chat.
+
+## Start and pair WhatsApp
+
+```bash
+npm run check:all
+npm start
+```
+
+For pairing-code mode, use the code printed in the terminal:
+
+WhatsApp → Linked devices → Link a device → Link with phone number instead.
+
+For QR mode, open WhatsApp → Linked devices → Link a device and scan the QR code displayed in the terminal.
+
+The connection handler requests the pairing code after Baileys reports connection=connecting or provides a QR update. If the pairing-code request fails and a QR update is available, the bot prints the QR as a fallback. Baileys' connection guide documents these connection-update events as valid points to request a pairing code: https://github.com/WhiskeySockets/baileys.wiki-site/blob/main/docs/socket/connecting.md
+
+If the bot reports loggedOut (usually HTTP status 401), WhatsApp rejected the saved local auth state. The bot deliberately stops reconnecting with that rejected state and does not delete it automatically. Preserve the old session as a backup before creating a new one.
+
+Assuming SESSION_DIR=./session, run:
+
+```bash
+cd ~/autopilot-instregramer
+mkdir -p data/private/session-backups
+if [ -d session ]; then
+  mv session "data/private/session-backups/session-$(date +%Y%m%d-%H%M%S)"
+fi
+npm start
+```
+
+If you configured another SESSION_DIR, move that exact directory instead. A fresh local pairing attempt cannot resolve an upstream WhatsApp protocol failure, an account restriction, or a server-side rate limit.
+
+## How to send commands (important for self-bot mode)
+
+This project pairs the owner's own WhatsApp account as the bot. Send commands to the account's own Message yourself / Pesan ke diri sendiri chat, not to another contact.
+
+The message handler accepts commands from exactly two configured identities: OWNER_NUMBER (external owner/controller) and PAIRING_NUMBER (the linked bot account). Both are authorized in private chats and groups. Private outgoing commands marked fromMe=true are attributed to the linked account, and must target that account's own PN/LID self-chat. Incoming commands from OWNER_NUMBER are accepted when sent to the linked bot account. All other senders are rejected.
+
+A message sent from the linked account to its own self-chat is marked fromMe=true on the linked device. The handler validates that destination against PAIRING_NUMBER, not OWNER_NUMBER, so the two configured roles can be different.
+
+## Console logging v0.5.0
+
+The console uses a compact colored application logger with timestamps and severity labels. Baileys' internal Pino protocol output is silenced separately so it does not flood the terminal. Application logs remain active.
+
+Only messages recognized as commands are logged; ordinary text and media-only messages are not logged. Private command logs show the sender display name and resolved phone number. Group command logs show the group subject, cropped group ID (the portion before the @ suffix), sender display name, and resolved phone number. Raw LID values and WhatsApp JID suffixes are not printed. Both `notify` and `append` message-upsert events are handled so commands sent by the linked account itself are not silently skipped; duplicate message IDs are suppressed.
+
+Example output fields:
+
+- Private: scope, sender, number, command.
+- Group: scope, group, groupId, sender, number, command.
+
+Set `LOG_LEVEL=info` for normal operation or `LOG_LEVEL=debug` for troubleshooting. Baileys protocol logs remain silent in either mode.
+
+### PN/LID identity resolution (v0.5.1)
+
+For incoming command logs, sender identity resolution prioritizes the phone-number fields exposed by Baileys: `remoteJidPn` for direct chats and `participantPn` for groups. It then checks `remoteJidAlt`, `participantAlt`, and the available sender/participant JID fields. If those fields contain only a LID, the handler tries Baileys' local `getPNForLID()` cache. It never converts the numeric portion of an `@lid` into a phone number. When WhatsApp does not provide a PN and Baileys has no cached mapping, the console reports `number=unresolved`; this is an upstream privacy/data availability limitation, not a value the bot can safely infer.
+
+## Owner-controlled self-access
+
+Self-access is enabled by default. On first startup, the bot creates the local JSON runtime configuration file at data/configuration.json:
+
+```json
+{
+  "schemaVersion": 1,
+  "selfAccessEnabled": true,
+  "updatedAt": "ISO-8601 timestamp"
+}
+```
+
+The owner controls this feature from the WhatsApp **Message yourself / Pesan ke diri sendiri** chat:
+
+- `.selfaccess status` — show current state and JSON storage path
+- `.selfaccess on` — allow the bot to process its own self-chat commands
+- `.selfaccess off` — block ordinary commands sent in the bot's own self-chat
+
+The `.selfaccess` control command remains available while the feature is disabled, so the owner can turn it back on without editing files or restarting the bot. Only the authenticated owner self-chat can change this setting. Commands from other chats are not granted self-access by this setting.
+
+The state is written atomically to JSON and survives restarts. The file is local-only, excluded from Git, and created with restrictive file permissions where supported. If the JSON is malformed or has an unsupported schema, startup fails with an error rather than silently overwriting the owner's configuration. Back up and repair the file manually if that occurs.
+
+## Sender identity: PN and LID
+
+Baileys may identify a sender with a Linked Identity JID ending in @lid, rather than a phone-number JID ending in @s.whatsapp.net. A LID is an opaque identifier; its digits must not be interpreted as a phone number.
+
+For incoming sender checks, the handler:
+1. Prefers participantAlt or remoteJidAlt when Baileys supplies an alternate phone-number JID.
+2. Otherwise asks Baileys' cached LID mapping for the phone-number JID.
+3. Also checks the cached owner phone-number → LID mapping.
+4. Keeps the original remoteJid for replies.
+
+A reverse LID → phone-number lookup is only possible when Baileys has learned and cached the mapping. If no mapping is available, the bot fails closed. Self-chat commands use the logged-in account's own JID/LID identity and do not treat a LID as a phone number.
+
+## Instagram login
+
+The bridge pins `instagrapi==3.2.26`. When restoring an existing session, it calls `load_settings(..., override_app_version=True)` to migrate the app version, version code and Bloks hash to the installed library's supported profile while retaining the saved device identity and session data. After pulling code, run `npm run setup:python` so the Termux `.venv` actually receives the pinned dependency update. A `ClientNeedsUpgradeError` is not proof that the password is wrong; if it persists after one update/retry, stop retrying and review the account in the official Instagram app.
+
+
+The project uses the public upstream `subzeroid/instagrapi` release `3.2.26` (MIT; repository: https://github.com/subzeroid/instagrapi). The integration uses its documented `Client`, `load_settings()`, `login()`, and `dump_settings()` interfaces; the upstream library remains an installed dependency rather than a copied or vendored fork. Upstream installation requires Python 3.11 or newer.
+
+1. Install the isolated Python dependencies with `npm run setup:python`. This creates `.venv` and installs the pinned upstream dependency from `requirements.txt`.
+2. Keep `PYTHON_BIN=./.venv/bin/python` in `.env`. The bridge also auto-prefers `.venv/bin/python` when the value is the default `python3`.
+3. Put your own IG_USERNAME and IG_PASSWORD in the local .env.
+4. In the WhatsApp self-chat, send .igstatus or .iglogin.
+5. The bridge uses the upstream-supported session flow: load saved settings when present, call `Client.login()` to validate or refresh the session, then persist with `dump_settings()`.
+6. If Instagram requests a supported verification code, set IG_VERIFICATION_CODE locally in .env and retry. Clear the value after successful login.
+
+On Termux/Android, the setup script installs the native `python-pillow` package and adds the Termux User Repository index for Android wheels, following the upstream Termux installation guidance. The virtual environment is created with system-site-package visibility so it can use Termux's Pillow build. The upstream project notes that Android/Termux is not a fully verified platform for every private transport dependency; wheel installation alone does not guarantee runtime compatibility.
+
+If the package is missing, the bridge now returns an actionable dependency error that identifies the interpreter path rather than a raw traceback. Run `npm run check:python-deps` to verify the interpreter, instagrapi, and Pillow without logging in.
+
+Some Instagram challenges must be completed in the official Instagram app. The bot does not bypass those checks. Do not repeatedly retry a failed login.
+
+
+ accepts only exact commands from a built-in allowlist. Use `$ help` to show the current list. The available commands include system/version checks, project directory listing, disk information, Git status/log/pull, `npm test`, and `npm run check:all`.
+
+Commands are started as fixed executable + argument arrays with no shell, no user-supplied command arguments, a fixed project working directory, a restricted environment, execution timeouts, and capped output. Arbitrary commands, shell pipelines, redirection, command substitution, and paths are rejected. A successful `git pull` changes the working tree but does not hot-reload the running Node process; restart the bot afterward.
+
+**Security note:** unrestricted remote JavaScript or shell execution is intentionally not provided. An unrestricted operator would turn a compromised WhatsApp linked-device session into unrestricted host access, including local Instagram credentials, session files, and other data. Keep Termux and the WhatsApp linked-device account protected.
 
 ## Instagram profile card v0.8.0
 

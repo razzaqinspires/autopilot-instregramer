@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { rm } from 'node:fs/promises';
+import { join } from 'node:path';
 import { parseCommand } from '../src/lib/message.js';
 import {
   evaluateOwnerExpression,
@@ -47,4 +49,28 @@ test('owner CLI only accepts exact approved commands and does not invoke a shell
   assert.match(output, /v\d+/);
   await assert.rejects(() => runOwnerCli('git status; rm -rf /'), /allowlist/);
   await assert.rejects(() => runOwnerCli('node -e process.exit(1)'), /allowlist/);
+});
+
+
+test('owner CLI exposes safe maintenance commands and confines mkdir to the project', async () => {
+  const help = getOwnerCliHelp();
+  assert.match(help, /\$ npm install/);
+  assert.match(help, /\$ pip install --upgrade instagrapi/);
+  assert.match(help, /\$ mkdir -p/);
+  assert.match(help, /\.venv/);
+
+  const directory = '.owner-exec-test-' + process.pid;
+  try {
+    const output = await runOwnerCli('mkdir -p ' + directory + '/nested');
+    assert.match(output, /exit: 0/);
+    assert.match(output, /Directory ready:/);
+
+    await assert.rejects(() => runOwnerCli('mkdir -p ../outside-project'), /Path mkdir tidak valid/);
+    await assert.rejects(() => runOwnerCli('mkdir -p /tmp/outside-project'), /Gunakan/);
+    await assert.rejects(() => runOwnerCli('mkdir -p ' + directory + '; touch /tmp/x'), /Gunakan/);
+    await assert.rejects(() => runOwnerCli('pip install random-package'), /allowlist/);
+    await assert.rejects(() => runOwnerCli('npm install random-package'), /allowlist/);
+  } finally {
+    await rm(join(process.cwd(), directory), { recursive: true, force: true });
+  }
 });

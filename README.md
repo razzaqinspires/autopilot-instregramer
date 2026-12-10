@@ -2,7 +2,6 @@
 
 **Current release: 0.10.0** — singleton Chokidar supervisor with automatic worker hot reload, owner operator console, detailed Instagram profile card, and scheduled autopilot publishing.
 
- approved CLI), detailed Instagram profile card, persistent autopilot intake, and scheduled publishing.
 
 WhatsApp self-bot for publishing Instagram feed images and Reels. Version 0.6.1 adds reproducible Python environment setup and interpreter detection for the Instagram bridge; version 0.6.0 introduced the persistent, owner-controlled publishing queue.
 

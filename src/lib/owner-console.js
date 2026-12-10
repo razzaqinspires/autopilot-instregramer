@@ -128,8 +128,8 @@ export function evaluateOwnerExpression(source) {
         } while (true);
       }
       expect(')');
+      if (!Object.hasOwn(FUNCTIONS, token.value)) throw new Error('Fungsi tidak diizinkan: ' + token.value);
       const fn = FUNCTIONS[token.value];
-      if (!fn) throw new Error('Fungsi tidak diizinkan: ' + token.value);
       if (args.some(value => typeof value === 'number' && !Number.isFinite(value))) {
         throw new Error('Argumen angka harus finite.');
       }

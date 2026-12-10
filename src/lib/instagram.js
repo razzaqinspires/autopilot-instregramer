@@ -6,6 +6,7 @@ import { config } from '../config.js';
 const bridgePath = path.resolve('python/instagram_bridge.py');
 const BRIDGE_TIMEOUT_MS = 120_000;
 const PROFILE_CACHE_TTL_MS = 20_000;
+const LOGIN_COOLDOWN_MS = 120_000;
 const MAX_STDOUT_BYTES = 1024 * 1024;
 const MAX_STDERR_BYTES = 12_000;
 
@@ -13,6 +14,8 @@ let bridgeQueue = Promise.resolve();
 let profileCache = null;
 let profileCacheUntil = 0;
 let profileRequest = null;
+let loginRequest = null;
+let lastLoginStartedAt = 0;
 
 function resolvePythonBinary() {
   const configured = String(config.instagram.pythonBin || '').trim();
@@ -162,10 +165,29 @@ export async function getInstagramProfile(options = {}) {
 
 export async function loginInstagram() {
   if (!instagramConfigured()) throw new Error('Set IG_USERNAME and IG_PASSWORD in .env.');
-  const result = await runBridge({ action: 'login' });
-  profileCache = result;
-  profileCacheUntil = Date.now() + PROFILE_CACHE_TTL_MS;
-  return result;
+  if (loginRequest) return loginRequest;
+
+  const now = Date.now();
+  const elapsed = now - lastLoginStartedAt;
+  if (lastLoginStartedAt && elapsed < LOGIN_COOLDOWN_MS) {
+    const remaining = Math.ceil((LOGIN_COOLDOWN_MS - elapsed) / 1000);
+    throw new Error(
+      'Login password baru saja dicoba. Percobaan berikutnya dikunci selama ' +
+      remaining + ' detik untuk mencegah login berulang dan checkpoint akun.'
+    );
+  }
+
+  lastLoginStartedAt = now;
+  loginRequest = runBridge({ action: 'login' })
+    .then(result => {
+      profileCache = result;
+      profileCacheUntil = Date.now() + PROFILE_CACHE_TTL_MS;
+      return result;
+    })
+    .finally(() => {
+      loginRequest = null;
+    });
+  return loginRequest;
 }
 
 export async function publishImage({ filePath, caption }) {

@@ -19,3 +19,6 @@ __pycache__/
 
 # Autopilot runtime state and licensed media inbox
 data/autopilot/
+
+# Supervisor singleton lock and local runtime metadata
+data/runtime/

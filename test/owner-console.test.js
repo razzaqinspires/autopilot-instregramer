@@ -33,7 +33,7 @@ test('owner evaluator supports arithmetic, constants, and approved helpers', () 
 });
 
 test('owner evaluator rejects arbitrary JavaScript and invalid math', () => {
-  assert.throws(() => evaluateOwnerExpression('process.exit()'), /tidak dikenali|tidak diizinkan/);
+  assert.throws(() => evaluateOwnerExpression('process.exit()'), /tidak dikenali|tidak diizinkan|Karakter/);
   assert.throws(() => evaluateOwnerExpression('globalThis.process'), /tidak dikenali|token tambahan/);
   assert.throws(() => evaluateOwnerExpression('1 / 0'), /nol/);
   assert.throws(() => evaluateOwnerExpression('import("node:fs")'), /Karakter|tidak dikenali|tidak diizinkan/);

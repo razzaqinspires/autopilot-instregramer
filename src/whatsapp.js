@@ -12,6 +12,7 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 let activeSocket = null;
 let reconnectTimer = null;
 const seenMessageIds = new Set();
+const outboundMessageIds = new Set();
 const MAX_SEEN_MESSAGES = 2000;
 
 function rememberMessage(id) {
@@ -23,6 +24,15 @@ function rememberMessage(id) {
     seenMessageIds.delete(oldest);
   }
   return false;
+}
+
+function rememberOutboundMessage(chatId, id) {
+  if (!chatId || !id) return;
+  const key = String(chatId) + ':' + String(id);
+  outboundMessageIds.add(key);
+  if (outboundMessageIds.size > MAX_SEEN_MESSAGES) {
+    outboundMessageIds.delete(outboundMessageIds.values().next().value);
+  }
 }
 
 function disconnectDetails(error) {
@@ -70,6 +80,14 @@ export async function startWhatsApp() {
     logger: baileysLogger
   });
   activeSocket = sock;
+
+  // Keep IDs returned by Baileys so echoed bot messages are never parsed as commands.
+  const originalSendMessage = sock.sendMessage.bind(sock);
+  sock.sendMessage = async (...args) => {
+    const result = await originalSendMessage(...args);
+    rememberOutboundMessage(result?.key?.remoteJid || args[0], result?.key?.id);
+    return result;
+  };
 
   let pairingRequested = false;
   let pairingFailed = false;
@@ -132,6 +150,14 @@ export async function startWhatsApp() {
     if (!['notify', 'append'].includes(type)) return;
     for (const message of messages) {
       const messageId = message?.key?.id;
+      const chatId = message?.key?.remoteJid;
+      const outboundKey = chatId && messageId ? String(chatId) + ':' + String(messageId) : null;
+      if (outboundKey && outboundMessageIds.has(outboundKey)) {
+        outboundMessageIds.delete(outboundKey);
+        rememberMessage(messageId);
+        logger.debug({ chatId, messageId }, 'Bot-originated message echo ignored');
+        continue;
+      }
       if (rememberMessage(messageId)) continue;
       try {
         await handleMessage({ sock, message, plugins });

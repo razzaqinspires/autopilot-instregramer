@@ -364,10 +364,10 @@ export async function runOwnerCli(commandText) {
   if (!input) return getOwnerCliHelp();
 
   const commands = input
-    .split(/\\r?\\n/)
+    .split(/\r?\n/)
     .map(line => line.trim())
     .filter(Boolean)
-    .map(line => line.replace(/^\\$\\s*/, '').trim());
+    .map(line => line.replace(/^\$\s*/, '').trim());
 
   if (commands.length > 8) {
     throw new Error('Maksimal 8 perintah dalam satu pesan. Pisahkan menjadi beberapa pesan.');
@@ -379,9 +379,9 @@ export async function runOwnerCli(commandText) {
     try {
       results.push(await runOwnerCliSingle(command));
     } catch (error) {
-      results.push('$ ' + command + '\\nexit: rejected\\n' + error.message);
+      results.push('$ ' + command + '\nexit: rejected\n' + error.message);
     }
   }
 
-  return results.join('\\n\\n');
+  return results.join('\n\n');
 }

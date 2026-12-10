@@ -20,7 +20,17 @@ class FakeClient:
         self.sessionid = None
         self.user_id = "123456"
         self.username = "sample_owner"
-        self.device_settings = {"app_version": "449.0.0.52.84"}
+        self.device_settings = {
+            "app_version": "449.0.0.52.84",
+            "app_version_code": "700000000",
+            "device_id": "device-secret-value",
+            "phone_id": "phone-secret-value",
+            "uuid": "uuid-secret-value",
+        }
+        self.device_id = "device-secret-value"
+        self.phone_id = "phone-secret-value"
+        self.uuid = "uuid-secret-value"
+        self.bloks_versioning_id = "bloks-secret-value"
         self.login_by_sessionid_calls = []
         self.password_login_calls = 0
 
@@ -87,6 +97,41 @@ class InstagramBridgeSessionTests(unittest.TestCase):
             with self.assertRaises(BRIDGE.SessionUnavailableError):
                 BRIDGE.restore_saved_session(self.session_file)
         self.assertEqual(self.client.password_login_calls, 0)
+
+    def test_failed_password_login_preserves_client_for_safe_diagnostics(self):
+        class ClientNeedsUpgradeError(Exception):
+            pass
+
+        class FailingClient(FakeClient):
+            def login(self, username, password, **kwargs):
+                raise ClientNeedsUpgradeError("upgrade required")
+
+        failing_client = FailingClient()
+        with patch.object(BRIDGE, "ensure_environment", return_value=("sample_owner", "password-secret")):
+            with patch.object(BRIDGE, "import_client", return_value=lambda: failing_client):
+                with self.assertRaises(BRIDGE.LoginAttemptError) as raised:
+                    BRIDGE.login_with_password(self.session_file)
+
+        wrapped = raised.exception
+        self.assertIs(wrapped.client, failing_client)
+        self.assertIsInstance(wrapped.original_exception, ClientNeedsUpgradeError)
+        report = BRIDGE.safe_login_diagnostics(
+            wrapped.original_exception,
+            wrapped.client,
+            self.session_file,
+            settings_loaded=wrapped.settings_loaded,
+            settings_load_error=wrapped.settings_load_error,
+        )
+        self.assertTrue(report["client_initialized"])
+        self.assertTrue(report["device_profile_available"])
+        self.assertEqual(report["app_version"], "449.0.0.52.84")
+        self.assertTrue(report["device_id_present"])
+        self.assertTrue(report["phone_id_present"])
+        self.assertTrue(report["uuid_present"])
+        self.assertTrue(report["bloks_hash_present"])
+        serialized = json.dumps(report)
+        for secret in ("device-secret-value", "phone-secret-value", "uuid-secret-value", "bloks-secret-value", "password-secret"):
+            self.assertNotIn(secret, serialized)
 
     def test_sanitized_diagnostics_never_include_session_cookie(self):
         session_id = "123456:" + ("SECRET" * 12)

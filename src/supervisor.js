@@ -45,6 +45,8 @@ let shutdownPromise = null;
 let restartTimer = null;
 let crashTimer = null;
 let dependencyInstallRunning = false;
+let dependencyInstallController = null;
+let dependencyInstallPromise = null;
 let crashAttempts = 0;
 let restartChain = Promise.resolve();
 const pendingChanges = new Map();
@@ -331,9 +333,12 @@ async function installChangedDependencies(changedPaths) {
   if (dependencyInstallRunning) return false;
 
   dependencyInstallRunning = true;
+  const controller = new AbortController();
+  dependencyInstallController = controller;
   log('warn', 'Dependency manifest changed; refreshing packages without lifecycle scripts');
+  let installPromise = null;
   try {
-    const { stdout, stderr } = await execFile('npm', [
+    installPromise = execFile('npm', [
       'install',
       '--no-save',
       '--ignore-scripts',
@@ -352,8 +357,11 @@ async function installChangedDependencies(changedPaths) {
       maxBuffer: 1024 * 1024,
       encoding: 'utf8',
       windowsHide: true,
-      shell: false
+      shell: false,
+      signal: controller.signal
     });
+    dependencyInstallPromise = installPromise;
+    const { stdout, stderr } = await installPromise;
     const output = [stdout, stderr].filter(Boolean).join('\n').trim();
     log('info', 'Dependency refresh completed', {
       output: output.slice(-MAX_LOG_DETAIL) || '(no output)'
@@ -366,6 +374,8 @@ async function installChangedDependencies(changedPaths) {
     });
     return false;
   } finally {
+    if (dependencyInstallPromise === installPromise) dependencyInstallPromise = null;
+    if (dependencyInstallController === controller) dependencyInstallController = null;
     dependencyInstallRunning = false;
   }
 }
@@ -447,6 +457,8 @@ async function shutdown(exitCode = 0) {
   if (shutdownPromise) return shutdownPromise;
   shuttingDown = true;
   shutdownPromise = (async () => {
+    if (dependencyInstallController) dependencyInstallController.abort();
+    if (dependencyInstallPromise) await dependencyInstallPromise.catch(() => {});
     if (restartTimer) clearTimeout(restartTimer);
     if (crashTimer) clearTimeout(crashTimer);
     restartTimer = null;

@@ -31,6 +31,8 @@ export default {
       prefix + 'igauto scan — pindai inbox lokal sekali',
       '',
       '*OWNER OPERATOR CONSOLE*',
+      '$ git pull — update repository; worker hot reload otomatis',
+      '$ npm test / $ npm run check:all — pemeriksaan project',
       '=> <expression> — evaluator ekspresi terbatas (contoh: => sqrt(144) + 4)',
       '$ help — daftar perintah CLI yang diizinkan',
       '$ git status / $ git log / $ git pull',

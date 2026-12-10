@@ -214,8 +214,12 @@ function startWorker() {
     log('info', 'Bot worker started', { pid: child.pid, supervisorPid: process.pid });
   });
   child.once('error', error => {
-    log('error', 'Could not spawn bot worker', { message: error.message });
-    onWorkerEnded(child, { reason: 'spawn-error', message: error.message });
+    log('error', 'Bot worker process error', { message: error.message, pid: child.pid || null });
+    // A spawn failure has no PID and no worker to stop. A kill error on an
+    // existing PID is not evidence of exit: keep the lease until 'exit'.
+    if (child.pid === undefined) {
+      onWorkerEnded(child, { reason: 'spawn-error', message: error.message });
+    }
   });
   child.once('exit', (code, signal) => {
     onWorkerEnded(child, { code, signal });
@@ -231,14 +235,11 @@ function waitForWorkerExit(child, timeoutMs) {
       settled = true;
       clearTimeout(timer);
       child.removeListener('exit', onExit);
-      child.removeListener('error', onError);
       resolve(value);
     };
     const onExit = () => finish(true);
-    const onError = () => finish(true);
     const timer = setTimeout(() => finish(false), timeoutMs);
     child.once('exit', onExit);
-    child.once('error', onError);
   });
 }
 

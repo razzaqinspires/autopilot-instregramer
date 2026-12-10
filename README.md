@@ -204,9 +204,12 @@ If a stale lock remains after a forced kill, inspect it before cleanup:
 
 ```bash
 cat data/runtime/supervisor.lock/owner.json
-kill -0 <PID>
-# Only when kill -0 confirms that PID is not running:
-rm -rf data/runtime/supervisor.lock
+PID=12345  # Replace with the pid value shown in owner.json
+if kill -0 "$PID" 2>/dev/null; then
+  echo "Supervisor PID is still active; do not remove the lock."
+else
+  rm -rf data/runtime/supervisor.lock
+fi
 ```
 
 Do not remove the lock while its recorded supervisor PID is running.

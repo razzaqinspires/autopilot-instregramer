@@ -296,7 +296,7 @@ export function getOwnerCliHelp() {
     'pip install --upgrade instagrapi menjalankan npm run setup:python agar paket dipasang ke .venv sesuai requirements.txt dan konfigurasi Termux.',
     'pip list/show/check hanya membaca environment .venv. Jalankan instalasi project terlebih dahulu bila .venv belum tersedia.',
     'npm install memakai --ignore-scripts. mkdir hanya membuat direktori di dalam project.',
-    'Semua perintah dijalankan tanpa shell, dengan executable dan argumen tetap. Perintah lain ditolak.'
+    'Semua perintah dijalankan tanpa shell, dengan executable dan argumen tetap. Perintah di luar daftar ditolak.'
   ].join('\n');
 }
 

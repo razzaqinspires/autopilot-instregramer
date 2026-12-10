@@ -1,6 +1,6 @@
 # AUTOPILOT INSTREGRAMER
 
-**Current release: 0.10.2** — session-only Instagram profile checks, serialized bridge operations, sanitized CAA login diagnostics, and Chokidar hot reload.
+**Current release: 0.10.3** — session-only Instagram profile checks, serialized bridge operations, sanitized CAA login diagnostics, and Chokidar hot reload.
 
 
 WhatsApp self-bot for publishing Instagram feed images and Reels. Version 0.6.1 adds reproducible Python environment setup and interpreter detection for the Instagram bridge; version 0.6.0 introduced the persistent, owner-controlled publishing queue.
@@ -169,7 +169,7 @@ A reverse LID → phone-number lookup is only possible when Baileys has learned 
 
 ## Instagram login
 
-The bridge pins `instagrapi==3.2.26`. When restoring an existing session, it calls `load_settings(..., override_app_version=True)` to migrate the app version, version code and Bloks hash to the installed library's supported profile while retaining the saved device identity and session data. After pulling code, run `npm run setup:python` so the Termux `.venv` actually receives the pinned dependency update. A `ClientNeedsUpgradeError` is not proof that the password is wrong; if it persists after one update/retry, stop retrying and review the account in the official Instagram app.
+The bridge pins `instagrapi==3.2.26`. When restoring an existing session, it loads the saved settings and preserves their app/device profile rather than forcing a new profile. After pulling code, run `npm run setup:python` so the Termux `.venv` receives the pinned dependency. A `ClientNeedsUpgradeError` is not proof that the password is wrong; stop repeated retries and review the account in the official Instagram app.
 
 
 The project uses the public upstream `subzeroid/instagrapi` release `3.2.26` (MIT; repository: https://github.com/subzeroid/instagrapi). The integration uses its documented `Client`, `load_settings()`, `login()`, and `dump_settings()` interfaces; the upstream library remains an installed dependency rather than a copied or vendored fork. Upstream installation requires Python 3.11 or newer.
@@ -447,9 +447,9 @@ The Instagram command flow separates session validation from password authentica
 - All Python bridge requests are serialized in the Node process and also protected by a filesystem lock, preventing concurrent writes to the same session file.
 - Profile/status snapshots are shared for 20 seconds to avoid repeated account-info requests from alias commands.
 - The session loader preserves the app/device profile stored with the session. It does not force `override_app_version=True` on every request.
-- Login failures include a sanitized diagnostic summary: package/Python version, app profile, saved-session presence, HTTP status, and selected CAA outcome flags. Raw responses, cookies, session IDs, credentials, and verification codes are never emitted.
+- Login failures preserve the failed client instance long enough to collect sanitized diagnostics: Python/platform, whether settings were loaded, app version/code, presence-only flags for device/phone/UUID identifiers and Bloks hash, saved-session presence, HTTP status, and selected CAA outcome flags. Identifier values, raw responses, cookies, session IDs, credentials, and verification codes are never emitted.
 
-The repository pins `instagrapi==3.2.26`. Its 2026-12-05 release notes do not describe a password-login/CAA fix. Upstream documentation says that `needs_upgrade` can be the legacy fallback error after an earlier CAA response; that error by itself does not identify why CAA failed. Do not repeatedly retry, rotate app profiles, or rotate proxies based only on that message. Inspect the account in the official Instagram app and preserve the sanitized diagnostics from one necessary login attempt.
+The repository pins `instagrapi==3.2.26`. Release 0.10.3 fixes a diagnostics gap where the failed login client's device/app profile was discarded before error reporting. It does not change the Instagram authentication flow. The upstream release notes do not establish a guaranteed password-login/CAA fix. Upstream documentation says that `needs_upgrade` can be the legacy fallback error after an earlier CAA response; that error by itself does not identify why CAA failed. Do not repeatedly retry, rotate app profiles, or rotate proxies based only on that message. Inspect the account in the official Instagram app and preserve the sanitized diagnostics from one necessary login attempt.
 
 To verify the current Python environment without logging in:
 

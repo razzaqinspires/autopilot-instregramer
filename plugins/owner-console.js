@@ -61,7 +61,7 @@ export default {
       output,
       '```',
       '└─ END AUTOPILOT EXEC RESULT'
-    ].join('\\n');
+    ].join('\n');
     await reply(boxedOutput);
   }
 };

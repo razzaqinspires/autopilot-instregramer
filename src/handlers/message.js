@@ -214,7 +214,10 @@ export async function handleMessage({ sock, message, plugins }) {
       rawArgs: parsed.rawArgs,
       command: parsed.command,
       reply,
-      config
+      config,
+      isOwner: context.isOwner,
+      isBot: message.key?.fromMe === true,
+      isGroup: context.isGroup
     });
     logger.info({ command: parsed.command, scope: context.isGroup ? 'GROUP' : 'PRIVATE' }, 'Command completed');
   } catch (error) {

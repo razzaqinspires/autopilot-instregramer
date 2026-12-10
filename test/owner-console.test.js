@@ -58,6 +58,7 @@ test('owner CLI exposes safe maintenance commands and confines mkdir to the proj
   assert.match(help, /\$ pip install --upgrade instagrapi/);
   assert.match(help, /\$ mkdir -p/);
   assert.match(help, /\.venv/);
+  assert.match(help, /npm install memakai --ignore-scripts/);
 
   const directory = '.owner-exec-test-' + process.pid;
   try {

@@ -195,11 +195,22 @@ Some Instagram challenges must be completed in the official Instagram app. The b
 
 Use `npm start` (or `npm run dev`) to start the supervisor. Do not run `node src/index.js` directly. The supervisor owns one bot worker and one Chokidar watcher. When `$ git pull` changes runtime source, the watcher waits for writes to settle, batches events for 2.2 seconds, stops the old worker, confirms its exit, then starts exactly one replacement. It never intentionally overlaps old and new bot workers.
 
-A per-project exclusive lock is stored under `data/runtime/supervisor.lock` with restrictive filesystem permissions. A second `npm start` for the same project is rejected. Stale-lock recovery checks the recorded PID and Linux process metadata; unverifiable locks are left untouched rather than deleted. The worker verifies its supervisor parent and exits if it becomes orphaned. Restart attempts use bounded exponential backoff.
+A per-project exclusive lock is stored under `data/runtime/supervisor.lock` with restrictive filesystem permissions. A second `npm start` for the same project is rejected. The lock records the supervisor PID and a random ownership token. Locks are never auto-deleted as stale: this avoids a race where one startup could remove another startup's fresh lock. If the terminal or phone kills the supervisor forcefully, inspect `data/runtime/supervisor.lock/owner.json` and verify that its PID is no longer running before removing the stale lock directory manually. Unverifiable locks are left untouched. The worker verifies its supervisor parent and exits if it becomes orphaned. Restart attempts use bounded exponential backoff.
 
 Watched paths are `src/`, `plugins/`, `python/`, `scripts/`, `package.json`, `package-lock.json`, `npm-shrinkwrap.json`, and `requirements.txt`. Runtime state, credentials, WhatsApp sessions, Instagram sessions, `.env`, `node_modules/`, `.venv/`, `data/`, `.git/`, build output, and documentation are excluded.
 
 If an npm dependency manifest changes during a pull, the supervisor refreshes Node packages with `npm install --no-save --ignore-scripts --no-audit --no-fund --package-lock=false` before restarting the worker. Dependency lifecycle scripts are deliberately disabled. Native dependencies that require install scripts may need a separately reviewed installation. Changes to Python dependency declarations do not trigger an automatic pip installation; run `npm run setup:python` explicitly after reviewing those changes.
+
+If a stale lock remains after a forced kill, inspect it before cleanup:
+
+```bash
+cat data/runtime/supervisor.lock/owner.json
+kill -0 <PID>
+# Only when kill -0 confirms that PID is not running:
+rm -rf data/runtime/supervisor.lock
+```
+
+Do not remove the lock while its recorded supervisor PID is running.
 
 The worker is refreshed automatically when application source changes. Changes to the supervisor itself, its watch policy, or the supervisor's Chokidar dependency also require one controlled supervisor restart: press Ctrl+C in the terminal and run `npm start` again. The current worker is still refreshed by the pull before that notice is printed.
 

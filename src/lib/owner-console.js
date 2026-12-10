@@ -105,7 +105,7 @@ export function evaluateOwnerExpression(source) {
     const token = take();
     if (token.type === 'number' || token.type === 'string') return token.value;
     if (token.type === 'operator' && (token.value === '+' || token.value === '-')) {
-      const value = parseExpression(4);
+      const value = parseExpression(3);
       if (typeof value !== 'number') throw new TypeError('Unary +/- hanya menerima angka.');
       return token.value === '-' ? -value : value;
     }
@@ -164,6 +164,9 @@ const CLI_COMMANDS = Object.freeze({
   'ls': { file: 'ls', args: ['-la'], timeout: 5000 },
   'df': { file: 'df', args: ['-h'], timeout: 10000 },
   'uname': { file: 'uname', args: ['-a'], timeout: 5000 },
+  'date': { file: 'date', args: [], timeout: 5000 },
+  'uptime': { file: 'uptime', args: [], timeout: 5000 },
+  'whoami': { file: 'whoami', args: [], timeout: 5000 },
   'node --version': { file: 'node', args: ['--version'], timeout: 5000 },
   'npm --version': { file: 'npm', args: ['--version'], timeout: 10000 },
   'python --version': { file: 'python3', args: ['--version'], timeout: 10000 },
@@ -182,6 +185,9 @@ export function getOwnerCliHelp() {
     '$ ls',
     '$ df',
     '$ uname',
+    '$ date',
+    '$ uptime',
+    '$ whoami',
     '$ node --version',
     '$ npm --version',
     '$ python --version',

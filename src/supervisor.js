@@ -1,5 +1,5 @@
 import { mkdir, readFile, rename, rm, stat, writeFile, readlink } from 'node:fs/promises';
-import { spawn } from 'node:child_process';
+import { spawn, execFile as execFileCallback } from 'node:child_process';
 import { promisify } from 'node:util';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { watch } from 'chokidar';
 import { isWatchableSourcePath, requiresDependencyRefresh } from './lib/supervisor-policy.js';
 
-const execFile = promisify((await import('node:child_process')).execFile);
+const execFile = promisify(execFileCallback);
 
 const APP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WORKER_ENTRY = path.join(APP_ROOT, 'src', 'index.js');

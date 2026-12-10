@@ -19,6 +19,23 @@ class SessionUnavailableError(RuntimeError):
     """Raised when a read/publish action has no saved Instagram session."""
 
 
+class LoginAttemptError(RuntimeError):
+    """Preserve the failed login client for sanitized diagnostics."""
+
+    def __init__(
+        self,
+        original_exception: Exception,
+        client: Any,
+        settings_loaded: bool,
+        settings_load_error: str | None = None,
+    ):
+        self.original_exception = original_exception
+        self.client = client
+        self.settings_loaded = settings_loaded
+        self.settings_load_error = settings_load_error
+        super().__init__(str(original_exception))
+
+
 def emit(payload: dict[str, Any], exit_code: int = 0) -> None:
     sys.stdout.write(json.dumps(payload, ensure_ascii=False) + "\n")
     sys.stdout.flush()
@@ -115,30 +132,41 @@ def login_with_password(session_file: Path):
     username, password = ensure_environment()
     Client = import_client()
     client = Client()
-    if session_file.is_file():
-        try:
-            # Keep the saved app and hardware profile. Do not silently override
-            # it: upstream notes that profile replacement can increase risk.
-            client.load_settings(session_file)
-        except Exception as exc:
-            print(
-                f"Saved session settings could not be loaded ({type(exc).__name__}); "
-                "a fresh client profile will be used for this explicit login.",
-                file=sys.stderr,
-            )
+    settings_loaded = False
+    settings_load_error = None
 
-    verification_code = os.environ.get("IG_VERIFICATION_CODE", "").strip()
-    if verification_code:
-        client.login(username, password, verification_code=verification_code)
-    else:
-        client.login(username, password)
-
-    client.dump_settings(session_file)
     try:
-        session_file.chmod(0o600)
-    except OSError:
-        pass
-    return client
+        if session_file.is_file():
+            try:
+                # Keep the saved app and hardware profile. Do not silently override
+                # it: upstream notes that profile replacement can increase risk.
+                client.load_settings(session_file)
+                settings_loaded = True
+            except Exception as exc:
+                settings_load_error = type(exc).__name__
+                print(
+                    f"Saved session settings could not be loaded ({settings_load_error}); "
+                    "a fresh client profile will be used for this explicit login.",
+                    file=sys.stderr,
+                )
+
+        verification_code = os.environ.get("IG_VERIFICATION_CODE", "").strip()
+        if verification_code:
+            client.login(username, password, verification_code=verification_code)
+        else:
+            client.login(username, password)
+
+        client.dump_settings(session_file)
+        try:
+            session_file.chmod(0o600)
+        except OSError:
+            pass
+        return client
+    except Exception as exc:
+        # Keep the actual client instance: CAA/app-profile diagnostics live on it.
+        raise LoginAttemptError(
+            exc, client, settings_loaded, settings_load_error
+        ) from exc
 
 
 def account_payload(client, session_file: Path, action: str) -> dict[str, Any]:
@@ -206,13 +234,36 @@ def normalize_photo(source: Path) -> tuple[Path, Path | None]:
     return target, target
 
 
-def safe_login_diagnostics(exc: Exception, client: Any, session_file: Path) -> dict[str, Any]:
+def safe_login_diagnostics(
+    exc: Exception,
+    client: Any,
+    session_file: Path,
+    *,
+    settings_loaded: bool = False,
+    settings_load_error: str | None = None,
+) -> dict[str, Any]:
     """Return fixed, non-secret login-stage facts; never serialize raw responses."""
+    device_settings = getattr(client, "device_settings", {}) if client else {}
+    if not isinstance(device_settings, dict):
+        device_settings = {}
+
+    def present(value: Any) -> bool:
+        return value is not None and bool(str(value).strip())
+
     result: dict[str, Any] = {
         "python_version": platform.python_version(),
         "platform": platform.system(),
         "session_file_exists": session_file.is_file(),
-        "app_version": getattr(client, "device_settings", {}).get("app_version") if client else None,
+        "saved_session_cookie_present": False,
+        "client_initialized": client is not None,
+        "settings_loaded_from_session": bool(settings_loaded),
+        "settings_load_error": settings_load_error,
+        "device_profile_available": bool(device_settings),
+        "app_version": device_settings.get("app_version"),
+        "app_version_code": device_settings.get("app_version_code"),
+        "device_id_present": present(getattr(client, "device_id", None) or device_settings.get("device_id")) if client else False,
+        "phone_id_present": present(getattr(client, "phone_id", None) or device_settings.get("phone_id")) if client else False,
+        "uuid_present": present(getattr(client, "uuid", None) or device_settings.get("uuid")) if client else False,
         "bloks_hash_present": bool(getattr(client, "bloks_versioning_id", None)) if client else False,
         "login_exception": type(exc).__name__,
     }
@@ -316,32 +367,42 @@ def main() -> None:
     except SystemExit:
         raise
     except Exception as exc:
+        login_error = exc.original_exception if isinstance(exc, LoginAttemptError) else exc
+        diagnostic_client = exc.client if isinstance(exc, LoginAttemptError) else client
+        settings_loaded = exc.settings_loaded if isinstance(exc, LoginAttemptError) else False
+        settings_load_error = exc.settings_load_error if isinstance(exc, LoginAttemptError) else None
         password = os.environ.get("IG_PASSWORD", "")
-        message = str(exc).replace(password, "[REDACTED]") if password else str(exc)
+        message = str(login_error).replace(password, "[REDACTED]") if password else str(login_error)
         try:
             installed_version = package_version("instagrapi")
         except Exception:
             installed_version = "unknown"
 
         hint = None
-        if type(exc).__name__ == "ClientNeedsUpgradeError":
+        if type(login_error).__name__ == "ClientNeedsUpgradeError":
             hint = (
                 "Stop further login retries. This may be the legacy needs_upgrade fallback after "
                 "CAA returned no usable session; it does not prove the account password is wrong "
                 "or that changing app profiles will fix it. Review the account in the official "
                 "Instagram app and use the sanitized CAA diagnostics below."
             )
-        elif isinstance(exc, SessionUnavailableError):
+        elif isinstance(login_error, SessionUnavailableError):
             hint = "Use .iglogin once to create or repair the local session. .igstatus and .profile never perform password login."
 
         emit({
             "ok": False,
-            "error_type": type(exc).__name__,
+            "error_type": type(login_error).__name__,
             "error": message[:700],
             "instagrapi_version": installed_version,
             "login_attempted": login_attempted,
             "recovery_hint": hint,
-            "diagnostics": safe_login_diagnostics(exc, client, session_file),
+            "diagnostics": safe_login_diagnostics(
+                login_error,
+                diagnostic_client,
+                session_file,
+                settings_loaded=settings_loaded,
+                settings_load_error=settings_load_error,
+            ),
         }, 1)
 
 

@@ -1,6 +1,6 @@
 {
   "name": "autopilot-instregramer",
-  "version": "0.10.1",
+  "version": "0.10.2",
   "private": true,
   "type": "module",
   "description": "Owner-controlled WhatsApp self-bot with Chokidar hot reload, session-only Instagram status/profile checks, and serialized account operations",

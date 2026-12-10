@@ -4,21 +4,28 @@ import path from 'node:path';
 import { config } from '../config.js';
 
 const bridgePath = path.resolve('python/instagram_bridge.py');
+const BRIDGE_TIMEOUT_MS = 120_000;
+const PROFILE_CACHE_TTL_MS = 20_000;
+const MAX_STDOUT_BYTES = 1024 * 1024;
+const MAX_STDERR_BYTES = 12_000;
+
+let bridgeQueue = Promise.resolve();
+let profileCache = null;
+let profileCacheUntil = 0;
+let profileRequest = null;
 
 function resolvePythonBinary() {
   const configured = String(config.instagram.pythonBin || '').trim();
   const virtualEnvironmentPython = path.resolve('.venv/bin/python');
   const usesDefaultInterpreter = !configured || ['python', 'python3'].includes(configured);
 
-  // Prefer the project's isolated environment when PYTHON_BIN is unset or
-  // still has the common python3 default. Explicit custom interpreters win.
   if (usesDefaultInterpreter && existsSync(virtualEnvironmentPython)) {
     return virtualEnvironmentPython;
   }
   return configured || 'python3';
 }
 
-function runBridge(request) {
+function runBridgeProcess(request) {
   return new Promise((resolve, reject) => {
     const child = spawn(resolvePythonBinary(), [bridgePath], {
       cwd: process.cwd(),
@@ -29,51 +36,136 @@ function runBridge(request) {
         IG_VERIFICATION_CODE: config.instagram.verificationCode,
         IG_SESSION_FILE: path.resolve(config.instagram.sessionFile)
       },
-      stdio: ['pipe', 'pipe', 'pipe']
+      stdio: ['pipe', 'pipe', 'pipe'],
+      windowsHide: true,
+      shell: false
     });
 
     let stdout = '';
     let stderr = '';
+    let outputOverflow = false;
+    let settled = false;
+    const timeout = setTimeout(() => {
+      if (settled) return;
+      outputOverflow = true;
+      child.kill('SIGTERM');
+      setTimeout(() => {
+        if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+      }, 2500).unref?.();
+    }, BRIDGE_TIMEOUT_MS);
+    timeout.unref?.();
+
+    const finish = (error, result) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      if (error) reject(error);
+      else resolve(result);
+    };
+
     child.stdout.setEncoding('utf8');
     child.stderr.setEncoding('utf8');
-    child.stdout.on('data', chunk => { stdout += chunk; });
-    child.stderr.on('data', chunk => { stderr += chunk.slice(0, 4000); });
-    child.on('error', error => reject(new Error(`Could not start Python bridge: ${error.message}. Install Python and requirements.txt.`)));
-    child.on('close', code => {
-      let result;
-      try {
-        result = JSON.parse(stdout.trim().split('\n').at(-1));
-      } catch {
-        reject(new Error(`Python bridge returned an invalid response (exit ${code}). ${stderr.slice(-500)}`));
+    child.stdout.on('data', chunk => {
+      if (Buffer.byteLength(stdout) + Buffer.byteLength(chunk) > MAX_STDOUT_BYTES) {
+        outputOverflow = true;
+        child.kill('SIGTERM');
         return;
       }
+      stdout += chunk;
+    });
+    child.stderr.on('data', chunk => {
+      if (stderr.length < MAX_STDERR_BYTES) {
+        stderr += chunk.slice(0, MAX_STDERR_BYTES - stderr.length);
+      }
+    });
+    child.on('error', error => {
+      finish(new Error(
+        `Could not start Python bridge: ${error.message}. Verify PYTHON_BIN and run npm run check:python-deps.`
+      ));
+    });
+    child.on('close', code => {
+      if (outputOverflow) {
+        finish(new Error('Instagram bridge exceeded its output or time limit; the request was terminated.'));
+        return;
+      }
+      let result;
+      try {
+        const responseLine = stdout.trim().split('\n').at(-1);
+        result = JSON.parse(responseLine);
+      } catch {
+        finish(new Error(`Python bridge returned an invalid response (exit ${code}). ${stderr.slice(-500)}`));
+        return;
+      }
+
       if (code !== 0 || !result.ok) {
+        const diagnostic = result.diagnostics
+          ? '\nDiagnostik aman: ' + JSON.stringify(result.diagnostics)
+          : '';
         const detail = [
           `Instagram ${result.error_type || 'error'}: ${result.error || stderr.slice(-500) || `exit code ${code}`}`,
           result.instagrapi_version ? `instagrapi=${result.instagrapi_version}` : '',
-          result.recovery_hint || ''
+          result.recovery_hint || '',
+          diagnostic
         ].filter(Boolean).join('\n');
-        reject(new Error(detail));
+        finish(new Error(detail));
         return;
       }
-      resolve(result);
+      finish(null, result);
+    });
+
+    child.stdin.on('error', error => {
+      if (error.code !== 'EPIPE') finish(new Error('Could not send request to Python bridge: ' + error.message));
     });
     child.stdin.end(JSON.stringify(request));
   });
+}
+
+function runBridge(request) {
+  const task = bridgeQueue.then(() => runBridgeProcess(request));
+  // A failed job must not poison subsequent jobs in the serial queue.
+  bridgeQueue = task.catch(() => {});
+  return task;
+}
+
+function readAccountSnapshot({ force = false } = {}) {
+  if (!instagramConfigured()) {
+    return Promise.reject(new Error('Set IG_USERNAME and IG_PASSWORD in .env.'));
+  }
+  if (!force && profileCache && Date.now() < profileCacheUntil) {
+    return Promise.resolve(profileCache);
+  }
+  if (profileRequest) return profileRequest;
+
+  profileRequest = runBridge({ action: 'status' })
+    .then(result => {
+      profileCache = result;
+      profileCacheUntil = Date.now() + PROFILE_CACHE_TTL_MS;
+      return result;
+    })
+    .finally(() => {
+      profileRequest = null;
+    });
+  return profileRequest;
 }
 
 export function instagramConfigured() {
   return Boolean(config.instagram.username && config.instagram.password);
 }
 
-export async function getInstagramStatus() {
-  if (!instagramConfigured()) throw new Error('Set IG_USERNAME and IG_PASSWORD in .env.');
-  return runBridge({ action: 'status' });
+export async function getInstagramStatus(options = {}) {
+  return readAccountSnapshot(options);
 }
 
-export async function getInstagramProfile() {
+export async function getInstagramProfile(options = {}) {
+  return readAccountSnapshot(options);
+}
+
+export async function loginInstagram() {
   if (!instagramConfigured()) throw new Error('Set IG_USERNAME and IG_PASSWORD in .env.');
-  return runBridge({ action: 'profile' });
+  const result = await runBridge({ action: 'login' });
+  profileCache = result;
+  profileCacheUntil = Date.now() + PROFILE_CACHE_TTL_MS;
+  return result;
 }
 
 export async function publishImage({ filePath, caption }) {

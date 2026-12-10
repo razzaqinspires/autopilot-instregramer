@@ -68,6 +68,61 @@ async function processExists(pid) {
   }
 }
 
+function signalWorkerTree(child, signal) {
+  if (process.platform !== 'win32' && Number.isSafeInteger(child.pid)) {
+    try {
+      process.kill(-child.pid, signal);
+      return true;
+    } catch (error) {
+      if (error.code === 'ESRCH') return false;
+      throw error;
+    }
+  }
+  try {
+    return child.kill(signal);
+  } catch (error) {
+    if (error.code === 'ESRCH') return false;
+    throw error;
+  }
+}
+
+async function waitForWorkerTreeExit(child, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const workerExited = child.exitCode !== null || child.signalCode !== null;
+    let groupExists = false;
+    if (process.platform !== 'win32' && Number.isSafeInteger(child.pid)) {
+      try {
+        process.kill(-child.pid, 0);
+        groupExists = true;
+      } catch (error) {
+        groupExists = error.code !== 'ESRCH';
+      }
+    }
+    if (workerExited && !groupExists) return true;
+    await delay(100);
+  }
+  return child.exitCode !== null &&
+    (process.platform === 'win32' || !(await processExists(child.pid)));
+}
+
+async function terminateOrphanedWorkerTree(child) {
+  if (process.platform === 'win32' || !Number.isSafeInteger(child.pid)) return true;
+  try {
+    process.kill(-child.pid, 'SIGTERM');
+  } catch (error) {
+    if (error.code === 'ESRCH') return true;
+    throw error;
+  }
+  if (await waitForWorkerTreeExit(child, 1500)) return true;
+  try {
+    process.kill(-child.pid, 'SIGKILL');
+  } catch (error) {
+    if (error.code !== 'ESRCH') throw error;
+  }
+  return waitForWorkerTreeExit(child, WORKER_KILL_WAIT_MS);
+}
+
 async function inspectExistingLock() {
   let owner;
   try {
@@ -191,7 +246,17 @@ function onWorkerEnded(child, outcome) {
   }
 
   log('error', 'Bot worker exited unexpectedly', outcome);
-  scheduleCrashRecovery();
+  void terminateOrphanedWorkerTree(child).then(stopped => {
+    if (!stopped) {
+      log('fatal', 'Orphaned worker subprocesses could not be stopped; refusing automatic replacement', { pid: child.pid });
+      void shutdown(1);
+      return;
+    }
+    scheduleCrashRecovery();
+  }).catch(error => {
+    log('fatal', 'Could not clean up orphaned worker subprocesses', { pid: child.pid, message: error.message });
+    void shutdown(1);
+  });
 }
 
 function startWorker() {
@@ -206,6 +271,7 @@ function startWorker() {
     env: createWorkerEnvironment(),
     stdio: 'inherit',
     windowsHide: true,
+    detached: process.platform !== 'win32',
     shell: false
   });
   worker = child;
@@ -227,41 +293,23 @@ function startWorker() {
   });
 }
 
-function waitForWorkerExit(child, timeoutMs) {
-  if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve(true);
-  return new Promise(resolve => {
-    let settled = false;
-    const finish = value => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      child.removeListener('exit', onExit);
-      resolve(value);
-    };
-    const onExit = () => finish(true);
-    const timer = setTimeout(() => finish(false), timeoutMs);
-    child.once('exit', onExit);
-  });
-}
-
 async function stopWorker(reason) {
   const child = worker;
   if (!child) return;
   child.autopilotIntentionalStop = true;
-  log('info', 'Stopping bot worker for controlled replacement', { pid: child.pid, reason });
+  log('info', 'Stopping bot worker process group for controlled replacement', { pid: child.pid, reason });
 
   if (child.exitCode === null && child.signalCode === null) {
-    const gracefulExit = waitForWorkerExit(child, WORKER_GRACE_MS);
-    child.kill('SIGTERM');
-    const stopped = await gracefulExit;
-    if (!stopped) {
-      log('warn', 'Worker did not stop gracefully; sending SIGKILL', { pid: child.pid });
-      const forcedExit = waitForWorkerExit(child, WORKER_KILL_WAIT_MS);
-      child.kill('SIGKILL');
-      if (!(await forcedExit)) {
-        throw new Error('Old worker did not exit after SIGKILL; replacement refused to prevent duplicate bot processes.');
-      }
-    }
+    signalWorkerTree(child, 'SIGTERM');
+  }
+  let stopped = await waitForWorkerTreeExit(child, WORKER_GRACE_MS);
+  if (!stopped) {
+    log('warn', 'Worker process group did not stop gracefully; sending SIGKILL', { pid: child.pid });
+    signalWorkerTree(child, 'SIGKILL');
+    stopped = await waitForWorkerTreeExit(child, WORKER_KILL_WAIT_MS);
+  }
+  if (!stopped) {
+    throw new Error('Old worker process group did not exit after SIGKILL; replacement refused to prevent duplicate bot or CLI processes.');
   }
 
   if (worker === child) worker = null;
@@ -339,6 +387,7 @@ async function performWorkerRestart(reason, changedPaths) {
   }
 
   const dependenciesReady = await installChangedDependencies(changedPaths);
+  if (shuttingDown) return;
   if (!dependenciesReady) {
     if (!worker) scheduleCrashRecovery();
     return;

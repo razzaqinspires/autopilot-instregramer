@@ -13,16 +13,25 @@ if (process.env.AUTOPILOT_SUPERVISED !== '1' ||
   throw new Error('Start Autopilot with npm start. The bot worker must be managed by the singleton supervisor.');
 }
 
+function terminateOrphanWorkerGroup() {
+  try {
+    if (process.platform !== 'win32') process.kill(-process.pid, 'SIGTERM');
+    else process.kill(process.pid, 'SIGTERM');
+  } catch {
+    process.kill(process.pid, 'SIGTERM');
+  }
+}
+
 const supervisorGuard = setInterval(() => {
   if (process.ppid !== expectedSupervisorPid) {
-    logger.fatal({ expectedSupervisorPid, actualParentPid: process.ppid }, 'Supervisor parent disappeared; stopping orphan worker');
-    process.kill(process.pid, 'SIGTERM');
+    logger.fatal({ expectedSupervisorPid, actualParentPid: process.ppid }, 'Supervisor parent disappeared; stopping orphan worker group');
+    terminateOrphanWorkerGroup();
     return;
   }
   try {
     process.kill(expectedSupervisorPid, 0);
   } catch (error) {
-    if (error.code === 'ESRCH') process.kill(process.pid, 'SIGTERM');
+    if (error.code === 'ESRCH') terminateOrphanWorkerGroup();
   }
 }, 1500);
 supervisorGuard.unref();

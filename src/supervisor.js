@@ -1,4 +1,4 @@
-import { mkdir, readFile, rename, rm, stat, writeFile, readlink } from 'node:fs/promises';
+import { mkdir, readFile, rm, stat, writeFile, readlink } from 'node:fs/promises';
 import { spawn, execFile as execFileCallback } from 'node:child_process';
 import { promisify } from 'node:util';
 import { randomUUID } from 'node:crypto';
@@ -200,14 +200,13 @@ async function acquireSupervisorLock() {
         await delay(250);
         continue;
       }
-
-      const stalePath = LOCK_DIR + '.stale-' + randomUUID();
-      try {
-        await rename(LOCK_DIR, stalePath);
-        await rm(stalePath, { recursive: true, force: true });
-      } catch (recoveryError) {
-        if (recoveryError.code !== 'ENOENT') await delay(150);
+      if (state === 'stale') {
+        throw new Error(
+          'A stale supervisor lock was found. Automatic deletion is disabled to avoid a lock race. ' +
+          'Verify no supervisor process is running, then remove ' + LOCK_DIR + ' manually.'
+        );
       }
+      throw new Error('Supervisor lock is already held or cannot be verified safely. Refusing a second process.');
     }
   }
   throw new Error('Could not acquire supervisor lock after stale-lock recovery attempts.');

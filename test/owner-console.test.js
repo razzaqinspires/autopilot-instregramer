@@ -77,18 +77,18 @@ test('owner CLI exposes safe maintenance commands and confines mkdir to the proj
 });
 
 test('owner CLI accepts sequential newline-separated commands with optional dollar prefixes', async () => {
-  const output = await runOwnerCli('node --version\\n$ npm --version\\n$ help');
-  assert.match(output, /\\$ node --version\\nexit: 0/);
-  assert.match(output, /\\$ npm --version\\nexit: 0/);
+  const output = await runOwnerCli('node --version\n$ npm --version\n$ help');
+  assert.match(output, /\$ node --version\nexit: 0/);
+  assert.match(output, /\$ npm --version\nexit: 0/);
   assert.match(output, /OWNER EXEC/);
 
-  const partial = await runOwnerCli('node --version\\n$ npm install random-package\\n$ npm --version');
+  const partial = await runOwnerCli('node --version\n$ npm install random-package\n$ npm --version');
   assert.match(partial, /node --version/);
-  assert.match(partial, /npm install random-package\\nexit: rejected/);
+  assert.match(partial, /npm install random-package\nexit: rejected/);
   assert.match(partial, /npm --version/);
 
   await assert.rejects(
-    () => runOwnerCli(Array(9).fill('node --version').join('\\n')),
+    () => runOwnerCli(Array(9).fill('node --version').join('\n')),
     /Maksimal 8 perintah/
   );
 });

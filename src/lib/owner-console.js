@@ -225,14 +225,6 @@ function getMkdirPath(command) {
   return match[1];
 }
 
-function isInside(parent, target) {
-  const relativePath = relative(parent, target);
-  return relativePath === '' ||
-    (!relativePath.startsWith('..' + process.platform === 'win32' ? '\\' : '/') &&
-      relativePath !== '..' &&
-      !relativePath.startsWith('/'));
-}
-
 async function createProjectDirectory(relativePath) {
   const root = await realpath(process.cwd());
   const segments = relativePath.split('/');

@@ -293,6 +293,8 @@ export function getOwnerCliHelp() {
     '$ git pull',
     '$ mkdir -p <path-relatif-di-dalam-project>',
     '',
+    'Multi-command: kirim beberapa baris dalam satu pesan; tiap baris dijalankan berurutan (maksimal 8). Prefix $ boleh ditulis pada setiap baris.',
+    'Jika satu baris ditolak, baris berikutnya tetap diproses dan hasil tiap perintah ditampilkan terpisah.',
     'pip install --upgrade instagrapi menjalankan npm run setup:python agar paket dipasang ke .venv sesuai requirements.txt dan konfigurasi Termux.',
     'pip list/show/check hanya membaca environment .venv. Jalankan instalasi project terlebih dahulu bila .venv belum tersedia.',
     'npm install memakai --ignore-scripts. mkdir hanya membuat direktori di dalam project.',

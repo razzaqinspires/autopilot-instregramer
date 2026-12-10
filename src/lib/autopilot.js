@@ -44,7 +44,7 @@ function validateState(value) {
   }
   const slots = Array.isArray(value.slots) ? value.slots : DEFAULTS.slots;
   for (const slot of slots) {
-    if (typeof slot !== 'string' || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(slot)) {
+    if (typeof slot !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(slot)) {
       throw new Error('Autopilot slots must use HH:MM 24-hour format.');
     }
   }

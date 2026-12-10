@@ -55,6 +55,13 @@ export default {
     }
     const output = await runOwnerCli(rawArgs);
     logger.info({ operator: 'exec', command: rawArgs }, 'Owner operator executed');
-    await reply(output);
+    const boxedOutput = [
+      '┌─ AUTOPILOT EXEC RESULT',
+      '```text',
+      output,
+      '```',
+      '└─ END AUTOPILOT EXEC RESULT'
+    ].join('\\n');
+    await reply(boxedOutput);
   }
 };

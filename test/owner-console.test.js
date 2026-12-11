@@ -68,7 +68,10 @@ test('owner CLI exposes safe maintenance commands and confines mkdir to the proj
 
     await assert.rejects(() => runOwnerCli('mkdir -p ../outside-project'), /Path mkdir tidak valid/);
     await assert.rejects(() => runOwnerCli('mkdir -p /tmp/outside-project'), /Path mkdir tidak valid|Gunakan/);
-    await assert.rejects(() => runOwnerCli('mkdir -p ' + directory + '; touch /tmp/x'), /Gunakan/);
+    await assert.rejects(
+      () => runOwnerCli('mkdir -p ' + directory + '; touch /tmp/x'),
+      /Batch ditolak|allowlist/
+    );
     await assert.rejects(() => runOwnerCli('pip install random-package'), /allowlist/);
     await assert.rejects(() => runOwnerCli('npm install random-package'), /allowlist/);
   } finally {

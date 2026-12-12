@@ -190,7 +190,7 @@ export async function loginIgFlare() {
     const name = error?.name || error?.constructor?.name || 'Error';
     const httpStatus = Number(error?.statusCode ?? error?.status ?? error?.response?.status ?? 0);
     const rateLimitResponse = httpStatus === 429
-      || /(?:http|status(?:\\s+code)?)\\s*[:=]?\\s*429\\b/i.test(String(error?.message || ''));
+      || /(?:http|status(?:\s+code)?)\s*[:=]?\s*429\\b/i.test(String(error?.message || ''));
     if (['RateLimitError', 'PleaseWaitError'].includes(name) || rateLimitResponse) {
       throw new IgFlareProviderError(
         'RATE_LIMIT',

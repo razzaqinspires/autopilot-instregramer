@@ -31,6 +31,9 @@ export function normalizePublicReelUrl(rawUrl) {
 
 function resolvePython() {
   const configured = String(config.instagram.pythonBin || '').trim();
+  if (/\\s+[A-Za-z_][A-Za-z0-9_]*=/.test(configured)) {
+    throw new Error('Konfigurasi PYTHON_BIN tidak valid: pisahkan setiap variabel .env ke baris tersendiri. PYTHON_BIN hanya boleh berisi path executable Python.');
+  }
   const venv = path.resolve('.venv/bin/python');
   if ((!configured || ['python', 'python3'].includes(configured)) && existsSync(venv)) return venv;
   return configured || 'python3';
@@ -46,7 +49,7 @@ function safeChildEnv() {
   return env;
 }
 
-function runBridge(request, { pythonBin, timeoutMs }) {
+export function runBridge(request, { pythonBin, timeoutMs }) {
   return new Promise((resolve, reject) => {
     const child = spawn(pythonBin, [bridgePath], {
       cwd: process.cwd(),
@@ -84,7 +87,15 @@ function runBridge(request, { pythonBin, timeoutMs }) {
     child.stderr.on('data', chunk => {
       if (stderr.length < 4000) stderr += chunk.slice(0, 4000 - stderr.length);
     });
-    child.on('error', error => finish(new Error('Tidak dapat menjalankan Python downloader: ' + error.message)));
+    child.on('error', error => {
+      if (error.code === 'ENOENT') {
+        finish(new Error(
+          'Interpreter Python tidak ditemukan (' + pythonBin + '). Jalankan npm run setup:python dari folder proyek. Pastikan PYTHON_BIN di .env hanya berisi satu path, misalnya PYTHON_BIN=./.venv/bin/python, dan setiap variabel .env berada di baris terpisah.'
+        ));
+        return;
+      }
+      finish(new Error('Tidak dapat menjalankan Python downloader: ' + error.message));
+    });
     child.on('close', code => {
       if (settled) return;
       let result;

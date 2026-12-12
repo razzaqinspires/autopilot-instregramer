@@ -6,6 +6,8 @@ import {
 } from '../src/lib/instagram.js';
 import { publishFromMessage } from '../src/handlers/message.js';
 import { syncAutopilotInstagramIdentity } from '../src/lib/autopilot.js';
+import { downloadInstagramReel } from '../src/lib/instagram-reel-downloader.js';
+import { sendWhatsAppMessage } from '../src/lib/whatsapp-send.js';
 
 const number = value => new Intl.NumberFormat('id-ID').format(Number(value || 0));
 
@@ -60,7 +62,7 @@ async function sendProfile(context, { force = false, heading = 'Profil Instagram
 
 export default {
   name: 'instagram-publisher',
-  commands: ['igstatus', 'iglogin', 'igprofile', 'profile', 'igpost', 'igreel'],
+  commands: ['igstatus', 'iglogin', 'igprofile', 'profile', 'igpost', 'igreel', 'igdownload'],
   ownerOnly: true,
   async execute(context) {
     const { command, rawArgs, reply } = context;
@@ -127,6 +129,22 @@ export default {
         'App profile: ' + (result.app_version || 'default'),
         'Autopilot watermark: @' + (autopilot.watermarkUsername || '-')
       ].join('\n'));
+      return;
+    }
+
+    if (command === 'igdownload') {
+      if (!rawArgs) {
+        await reply('Sertakan URL Reel publik. Contoh: .igdownload https://www.instagram.com/reel/SHORTCODE/');
+        return;
+      }
+      await reply('Memulai download Reel publik. File akan dikirim kembali ke chat ini; tidak ada auto-upload ke Instagram.');
+      const downloaded = await downloadInstagramReel(rawArgs);
+      await sendWhatsAppMessage(sock, jid, {
+        video: downloaded.buffer,
+        mimetype: downloaded.mimeType,
+        caption: 'Instagram Reel berhasil diunduh.\\nNama file: ' + downloaded.fileName +
+          '\\nUkuran: ' + number(downloaded.bytes) + ' bytes.'
+      }, { quoted: message });
       return;
     }
 

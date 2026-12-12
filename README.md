@@ -1,9 +1,17 @@
 # AUTOPILOT INSTREGRAMER
 
-**Current release: 0.10.5** — supervisor without filesystem lock files, session-only Instagram profile checks, sanitized CAA login diagnostics, and socket-safe WhatsApp replies.
+**Current release: 0.10.6** — owner-only public Instagram Reel download to WhatsApp, with a self-hosted Vercel API endpoint and bounded streaming.
 
 
 WhatsApp self-bot for publishing Instagram feed images and Reels. Version 0.6.1 adds reproducible Python environment setup and interpreter detection for the Instagram bridge; version 0.6.0 introduced the persistent, owner-controlled publishing queue.
+
+## Release 0.10.6
+
+- Add owner-only `.igdownload <public-Reel-URL>` command.
+- Download the Reel through an explicitly configured, self-hosted Vercel API endpoint and send the MP4 back to the WhatsApp chat.
+- Enforce HTTPS, public-host validation, redirect limits, timeout, streaming size limits, and a per-process cooldown.
+- Keep downloading separate from Instagram publishing; the command never republishes media automatically.
+- No Instagram password, cookie, or saved session is sent to the external downloader endpoint.
 
 ## Release 0.10.5
 
@@ -81,6 +89,7 @@ IG_USERNAME=your_own_instagram_username
 IG_PASSWORD=your_instagram_password
 IG_VERIFICATION_CODE=
 IG_SESSION_FILE=./data/private/instagram-session.json
+IG_REEL_API_URL=https://YOUR-VERCEL-DOMAIN.vercel.app/api/instagram
 PYTHON_BIN=./.venv/bin/python
 ```
 
@@ -180,6 +189,22 @@ For incoming sender checks, the handler:
 4. Keeps the original remoteJid for replies.
 
 A reverse LID → phone-number lookup is only possible when Baileys has learned and cached the mapping. If no mapping is available, the bot fails closed. Self-chat commands use the logged-in account's own JID/LID identity and do not treat a LID as a phone number.
+
+## Public Instagram Reel downloader
+
+The owner-only command `.igdownload <URL>` downloads a public Reel and sends the MP4 back to the same WhatsApp chat. It does not upload the file to Instagram. To publish, attach a video you own or are authorized to use and run `.igreel <caption>` as a separate action.
+
+The endpoint follows the response contract from [sahaniajit410/ig-vid-downloader-](https://github.com/sahaniajit410/ig-vid-downloader-). That repository provides a Vercel API project, not a guaranteed hosted service. Deploy it to a Vercel project you control, then set `IG_REEL_API_URL` in the local `.env` to the deployment's `/api/instagram` URL and restart the supervisor once. Keep the value out of source control.
+
+The adapter accepts public `/reel/` or `/reels/` links only. It sends only the public Reel URL to the configured endpoint; it does not forward Instagram passwords, cookies, or the saved session. Downloads are limited by `MAX_MEDIA_MB`, run with a timeout and a cooldown, and require HTTPS responses containing MP4 video. Do not use it to copy private content or content you do not have permission to download.
+
+Example:
+
+```text
+.igdownload https://www.instagram.com/reel/SHORTCODE/
+```
+
+The third-party API is unofficial and can stop working when Instagram or its upstream package changes. Review the source and its license before deploying.
 
 ## Instagram login
 

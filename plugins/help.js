@@ -16,6 +16,7 @@ export default {
       '*PUBLISHING*',
       prefix + 'igpost <caption> — unggah gambar ke Feed',
       prefix + 'igreel <caption> — unggah video MP4 ke Reels',
+      prefix + 'igdownload <URL Reel> — unduh Reel publik dan kirim ke chat WhatsApp',
       '',
       '*SCHEDULER QUEUE*',
       prefix + 'igqueue help — panduan antrean',
@@ -47,7 +48,8 @@ export default {
       'Default self-access: ENABLED.',
       'Konfigurasi self-access: data/configuration.json.',
       'Kirim command melalui chat Pesan ke diri sendiri. Semua kontrol hanya untuk owner.',
-      'Autopilot inbox hanya menerima konten milik sendiri atau berlisensi.'
+      'Autopilot inbox hanya menerima konten milik sendiri atau berlisensi.',
+      'Downloader hanya untuk konten publik yang boleh Anda unduh; publikasi tetap tindakan terpisah.'
     ].join('\n'));
   }
 };

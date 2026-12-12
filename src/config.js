@@ -16,7 +16,8 @@ export const config = Object.freeze({
     password: process.env.IG_PASSWORD || '',
     verificationCode: process.env.IG_VERIFICATION_CODE || '',
     sessionFile: process.env.IG_SESSION_FILE || './data/private/instagram-session.json',
-    pythonBin: process.env.PYTHON_BIN || 'python3'
+    pythonBin: process.env.PYTHON_BIN || 'python3',
+    reelApiUrl: process.env.IG_REEL_API_URL || ''
   }
 });
 

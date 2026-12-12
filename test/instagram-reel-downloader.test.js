@@ -5,7 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   downloadInstagramReel,
-  normalizePublicReelUrl
+  normalizePublicReelUrl,
+  runBridge
 } from '../src/lib/instagram-reel-downloader.js';
 
 test('normalizes public Instagram Reel URLs and strips tracking parameters', () => {
@@ -56,5 +57,16 @@ test('rejects a bridge result that exceeds the configured media limit', async ()
       }
     }),
     /melebihi batas ukuran/
+  );
+});
+
+
+test('reports an actionable setup message when the Python executable is missing', async () => {
+  await assert.rejects(
+    runBridge({ url: 'https://www.instagram.com/reel/abc123/', output_dir: '/tmp', max_bytes: 1024 }, {
+      pythonBin: '/definitely/missing/autopilot-python',
+      timeoutMs: 1000
+    }),
+    /npm run setup:python.*PYTHON_BIN/i
   );
 });

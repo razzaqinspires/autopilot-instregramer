@@ -2,6 +2,9 @@ import {
   getInstagramStatus,
   getInstagramProfile,
   loginInstagram,
+  getInstagramProviderStatus,
+  resetInstagramAuthBlock,
+  resolveInstagramPublishUncertain,
   instagramConfigured
 } from '../src/lib/instagram.js';
 import { publishFromMessage } from '../src/handlers/message.js';
@@ -43,7 +46,7 @@ const profileCard = profile => {
     'Profil: https://www.instagram.com/' + username + '/',
     profile.profile_pic_url ? 'Foto profil: ' + profile.profile_pic_url : '',
     'Diperiksa: ' + (profile.checked_at || '-'),
-    'Client: instagrapi ' + (profile.instagrapi_version || 'unknown') + ' / App ' + (profile.app_version || 'default')
+    'Provider: ' + (profile.provider || 'instagrapi') + ' / ' + (profile.provider_version || profile.instagrapi_version || 'unknown') + ' / App ' + (profile.app_version || 'default')
   ].filter(Boolean).join('\n');
 };
 
@@ -62,10 +65,40 @@ async function sendProfile(context, { force = false, heading = 'Profil Instagram
 
 export default {
   name: 'instagram-publisher',
-  commands: ['igstatus', 'iglogin', 'igprofile', 'profile', 'igpost', 'igreel', 'igdownload'],
+  commands: ['igstatus', 'iglogin', 'igprofile', 'profile', 'igpost', 'igreel', 'igdownload', 'igproviders', 'igauthreset', 'igpublishresolve'],
   ownerOnly: true,
   async execute(context) {
     const { command, rawArgs, reply } = context;
+
+    if (command === 'igproviders') {
+      const state = await getInstagramProviderStatus();
+      const providerLines = Object.entries(state.providers).map(([name, provider]) =>
+        name + ': failures=' + provider.failures +
+        ', cooldown=' + provider.cooldownSeconds + 's' +
+        ', lastError=' + (provider.lastErrorCode || '-')
+      );
+      await reply([
+        'INSTAGRAM PROVIDER STATUS',
+        'Last successful: ' + (state.lastSuccessfulProvider || 'none'),
+        'Rate-limit pause: ' + state.rateLimitCooldownSeconds + 's',
+        'Auth block: ' + (state.blocked ? state.blocked.code + ' / manual review required' : 'none'),
+        'Publish block: ' + (state.publishBlocked ? 'uncertain result / manual reconciliation required' : 'none'),
+        ...providerLines
+      ].join('\\n'));
+      return;
+    }
+
+    if (command === 'igauthreset') {
+      await resetInstagramAuthBlock(String(rawArgs || '').trim());
+      await reply('Authentication block cleared. Pastikan pemeriksaan akun di aplikasi Instagram resmi sudah selesai sebelum mencoba login lagi.');
+      return;
+    }
+
+    if (command === 'igpublishresolve') {
+      await resolveInstagramPublishUncertain(String(rawArgs || '').trim());
+      await reply('Publish uncertainty cleared. Periksa kembali bahwa postingan sebelumnya tidak terunggah sebelum menjalankan upload baru.');
+      return;
+    }
 
     if (command === 'profile' || command === 'igprofile') {
       if (!instagramConfigured()) {
@@ -99,7 +132,7 @@ export default {
         'Verifikasi: ' + (status.is_verified ? 'Terverifikasi' : 'Tidak'),
         'Sesi lokal: ' + (status.session_saved ? 'tersimpan' : 'tidak tersedia'),
         'Validasi: ' + (status.session_validation || 'sessionid'),
-        'instagrapi: ' + (status.instagrapi_version || 'unknown'),
+        'Provider: ' + (status.provider || 'instagrapi') + ' / ' + (status.provider_version || status.instagrapi_version || 'unknown'),
         'App profile: ' + (status.app_version || 'default'),
         'Autopilot watermark: @' + (autopilot.watermarkUsername || '-')
       ].join('\n'));
@@ -125,7 +158,7 @@ export default {
         'Mengikuti: ' + number(result.following_count),
         'Postingan: ' + number(result.media_count),
         'Status sesi: tersimpan dan tervalidasi',
-        'instagrapi: ' + (result.instagrapi_version || 'unknown'),
+        'Provider: ' + (result.provider || 'instagrapi') + ' / ' + (result.provider_version || result.instagrapi_version || 'unknown'),
         'App profile: ' + (result.app_version || 'default'),
         'Autopilot watermark: @' + (autopilot.watermarkUsername || '-')
       ].join('\n'));

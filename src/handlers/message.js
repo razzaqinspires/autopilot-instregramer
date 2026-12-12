@@ -6,6 +6,7 @@ import { downloadWhatsAppMedia } from '../lib/media.js';
 import { publishImage, publishReel } from '../lib/instagram.js';
 import { logger } from '../lib/logger.js';
 import { resolvePrivateSenderPhone } from '../lib/identity.js';
+import { sendWhatsAppMessage } from '../lib/whatsapp-send.js';
 
 const PHONE_JID_SUFFIXES = ['@s.whatsapp.net', '@c.us', '@hosted'];
 
@@ -190,7 +191,15 @@ export async function handleMessage({ sock, message, plugins }) {
     !isSelfAccessCommandAllowed(runtimeConfig.selfAccessEnabled, parsed.command)
   ) {
     const reply = async value =>
-      sock.sendMessage(jid, { text: String(value) }, { quoted: message });
+      sendWhatsAppMessage(
+        sock,
+        jid,
+        { text: String(value) },
+        { quoted: message },
+        error => logger.warn({
+          statusCode: error?.output?.statusCode ?? error?.statusCode ?? null
+        }, 'WhatsApp reply skipped because the socket is closed')
+      );
     await reply('Self-access sedang DISABLED. Owner dapat mengaktifkannya kembali dengan ' + config.prefixes[0] + 'selfaccess on.');
     return;
   }
@@ -202,7 +211,15 @@ export async function handleMessage({ sock, message, plugins }) {
   }
 
   const reply = async value =>
-    sock.sendMessage(jid, { text: String(value) }, { quoted: message });
+    sendWhatsAppMessage(
+      sock,
+      jid,
+      { text: String(value) },
+      { quoted: message },
+      error => logger.warn({
+        statusCode: error?.output?.statusCode ?? error?.statusCode ?? null
+      }, 'WhatsApp reply skipped because the socket is closed')
+    );
 
   try {
     await plugin.execute({

@@ -201,6 +201,16 @@ export async function getInstagramProviderStatus() {
   return authOrchestrator.getStatusSnapshot();
 }
 
+export async function resetInstagramAuthBlock(confirmation) {
+  profileCache = null;
+  profileCacheUntil = 0;
+  return authOrchestrator.resetAuthBlock(confirmation);
+}
+
+export async function resolveInstagramPublishUncertain(confirmation) {
+  return authOrchestrator.resolvePublishUncertain(confirmation);
+}
+
 export async function publishImage({ filePath, caption }) {
   if (!instagramConfigured()) throw new Error('Set IG_USERNAME and IG_PASSWORD in .env.');
   return authOrchestrator.publish('image', { filePath, caption });

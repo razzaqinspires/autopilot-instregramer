@@ -1,15 +1,16 @@
 # AUTOPILOT INSTREGRAMER
 
-## Release 0.10.8
+## Release 0.10.9
 
 - Replace the required external Vercel downloader API with a local yt-dlp bridge running on the bot host.
 - Install yt-dlp in the isolated project Python environment; no public endpoint, API URL, or extra downloader environment variable is needed.
 - Generate `.menu` from successfully loaded plugin manifests, with atomic command registration and collision checks.
 - Fix Reel delivery to use the actual WhatsApp command context and avoid sending a misleading start message before the download succeeds.
 - Enforce a private temporary directory, media-size cap, timeout, cooldown, no-cookie/no-login behavior, and cleanup after WhatsApp buffering.
+- Classify IgFlare HTTP 429 responses as a global rate limit; improve local Python interpreter and malformed `.env` diagnostics.
 
 
-**Current release: 0.10.8** — dynamic plugin-driven WhatsApp menu and local Instagram Reel downloads through yt-dlp.
+**Current release: 0.10.9** — dynamic plugin-driven WhatsApp menu and local Instagram Reel downloads through yt-dlp.
 
 
 WhatsApp self-bot for publishing Instagram feed images and Reels. Version 0.6.1 adds reproducible Python environment setup and interpreter detection for the Instagram bridge; version 0.6.0 introduced the persistent, owner-controlled publishing queue.

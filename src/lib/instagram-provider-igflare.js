@@ -188,7 +188,10 @@ export async function loginIgFlare() {
     return normalizeProfile(account, client, 'login');
   } catch (error) {
     const name = error?.name || error?.constructor?.name || 'Error';
-    if (['RateLimitError', 'PleaseWaitError'].includes(name)) {
+    const httpStatus = Number(error?.statusCode ?? error?.status ?? error?.response?.status ?? 0);
+    const rateLimitResponse = httpStatus === 429
+      || /(?:http|status(?:\\s+code)?)\\s*[:=]?\\s*429\\b/i.test(String(error?.message || ''));
+    if (['RateLimitError', 'PleaseWaitError'].includes(name) || rateLimitResponse) {
       throw new IgFlareProviderError(
         'RATE_LIMIT',
         'IgFlare menerima pembatasan permintaan. Semua provider harus menunggu cooldown.',

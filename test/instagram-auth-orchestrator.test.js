@@ -120,6 +120,12 @@ test('security and rate-limit classifications remain separate', () => {
   rate.name = 'RateLimitError';
   assert.equal(isRateLimited(rate), true);
   assert.equal(isSecurityStop(rate), false);
+  const igFlare429 = new Error('Autentikasi gagal (ClientJsonError)', {
+    cause: new Error('Response was not JSON (status 429)')
+  });
+  igFlare429.code = 'AUTH_FAILED';
+  assert.equal(isRateLimited(igFlare429), true);
+  assert.equal(isSecurityStop(igFlare429), false);
 });
 
 test('last successful provider is preferred on the next run', async t => {

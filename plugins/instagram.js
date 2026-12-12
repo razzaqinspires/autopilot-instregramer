@@ -194,7 +194,7 @@ export default {
           'Nama file: ' + downloaded.fileName,
           'Ukuran: ' + number(downloaded.bytes) + ' bytes.',
           'Publikasi ke Instagram tidak dilakukan.'
-        ].join('\\n')
+        ].join('\n')
       }, { quoted: context.message });
       return;
     }

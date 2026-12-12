@@ -2,54 +2,48 @@ export default {
   name: 'help',
   commands: ['help', 'menu'],
   ownerOnly: true,
-  async execute({ reply, config }) {
+  menuSection: 'HELP',
+  commandDescriptions: {
+    help: 'Tampilkan daftar perintah aktif',
+    menu: 'Tampilkan daftar perintah aktif'
+  },
+  async execute({ reply, config, plugins }) {
     const prefix = config.prefixes[0];
-    await reply([
-      `*${config.botName} — Instagram Uploader*`,
-      '',
-      '*ACCOUNT & PROFILE*',
-      prefix + 'profile — kartu profil dan statistik akun',
-      prefix + 'igprofile — alias kartu profil Instagram',
-      prefix + 'igstatus — validasi sesi tersimpan tanpa password login',
-      prefix + 'iglogin — satu percobaan login password secara eksplisit',
-      '',
-      '*PUBLISHING*',
-      prefix + 'igpost <caption> — unggah gambar ke Feed',
-      prefix + 'igreel <caption> — unggah video MP4 ke Reels',
-      prefix + 'igdownload <URL Reel> — unduh Reel publik dan kirim ke chat WhatsApp',
-      '',
-      '*SCHEDULER QUEUE*',
-      prefix + 'igqueue help — panduan antrean',
-      prefix + 'igqueue add <ISO-8601> <image|reel> <caption> — jadwalkan media terlampir',
-      prefix + 'igqueue list — lihat antrean',
-      prefix + 'igqueue cancel <job-id> — batalkan pekerjaan',
-      prefix + 'igqueue retry <job-id> — ulangi pekerjaan gagal',
-      '',
-      '*AUTOPILOT INBOX*',
-      prefix + 'igauto status — status autopilot',
-      prefix + 'igauto tags #tag1 #tag2 — kunci hashtag',
-      prefix + 'igauto on / off — aktifkan atau nonaktifkan',
-      prefix + 'igauto scan — pindai inbox lokal sekali',
-      '',
+    const entries = Array.isArray(plugins?.menuEntries) ? plugins.menuEntries : [];
+    const groups = new Map();
+    for (const entry of entries) {
+      if (['help', 'menu'].includes(entry.command)) continue;
+      const section = String(entry.section || 'OTHER').toUpperCase();
+      if (!groups.has(section)) groups.set(section, []);
+      groups.get(section).push(entry);
+    }
+
+    const lines = [`*${config.botName} — Command Center*`, ''];
+    for (const [section, commands] of groups) {
+      lines.push('*' + section + '*');
+      for (const entry of commands) {
+        lines.push(prefix + entry.command + ' — ' + entry.description);
+      }
+      lines.push('');
+    }
+
+    lines.push(
       '*OWNER OPERATOR CONSOLE*',
-      '$ git pull — update repository; worker hot reload otomatis',
-      '$ npm test / $ npm run check:all — pemeriksaan project',
-      '=> <expression> — evaluator ekspresi terbatas (contoh: => sqrt(144) + 4)',
       '$ help — daftar perintah CLI yang diizinkan',
       '$ git status / $ git log / $ git pull',
       '$ npm test / $ npm run check:all',
+      '=> <expression> — evaluator ekspresi terbatas',
       '',
       '*BOT CONTROL*',
-      prefix + 'selfaccess status — status akses diri sendiri',
-      prefix + 'selfaccess on — aktifkan akses diri sendiri',
-      prefix + 'selfaccess off — nonaktifkan akses diri sendiri',
+      prefix + 'selfaccess status / on / off — kontrol akses self-chat',
       prefix + 'ping — cek bot',
       '',
-      'Default self-access: ENABLED.',
-      'Konfigurasi self-access: data/configuration.json.',
-      'Kirim command melalui chat Pesan ke diri sendiri. Semua kontrol hanya untuk owner.',
+      'Menu ini dibuat dari plugin yang berhasil dimuat pada startup.',
+      'Default self-access: ENABLED. Konfigurasi: data/configuration.json.',
+      'Kontrol hanya untuk owner melalui chat Pesan ke diri sendiri.',
       'Autopilot inbox hanya menerima konten milik sendiri atau berlisensi.',
-      'Downloader hanya untuk konten publik yang boleh Anda unduh; publikasi tetap tindakan terpisah.'
-    ].join('\n'));
+      'Downloader lokal hanya untuk Reel publik yang boleh Anda simpan; tidak ada auto-publish.'
+    );
+    await reply(lines.join('\n'));
   }
 };

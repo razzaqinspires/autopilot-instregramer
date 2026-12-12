@@ -2,6 +2,11 @@ import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { config } from '../config.js';
+import {
+  igFlareAvailable, validateIgFlareSession, loginIgFlare,
+  publishIgFlareImage, publishIgFlareReel
+} from './instagram-provider-igflare.js';
+import { createInstagramAuthOrchestrator } from './instagram-auth-orchestrator.js';
 
 const bridgePath = path.resolve('python/instagram_bridge.py');
 const BRIDGE_TIMEOUT_MS = 120_000;
@@ -130,24 +135,33 @@ function runBridge(request) {
   return task;
 }
 
-function readAccountSnapshot({ force = false } = {}) {
-  if (!instagramConfigured()) {
-    return Promise.reject(new Error('Set IG_USERNAME and IG_PASSWORD in .env.'));
+const authOrchestrator = createInstagramAuthOrchestrator({
+  igflare: {
+    available: igFlareAvailable,
+    status: validateIgFlareSession,
+    login: loginIgFlare,
+    publishImage: publishIgFlareImage,
+    publishReel: publishIgFlareReel
+  },
+  instagrapi: {
+    status: () => runBridge({ action: 'status' }),
+    login: () => runBridge({ action: 'login' }),
+    publishImage: input => runBridge({ action: 'publish_image', media_path: input.filePath, caption: input.caption }),
+    publishReel: input => runBridge({ action: 'publish_reel', media_path: input.filePath, caption: input.caption })
   }
-  if (!force && profileCache && Date.now() < profileCacheUntil) {
-    return Promise.resolve(profileCache);
-  }
-  if (profileRequest) return profileRequest;
+});
 
-  profileRequest = runBridge({ action: 'status' })
+async function readAccountSnapshot({ force = false } = {}) {
+  if (!instagramConfigured()) throw new Error('Set IG_USERNAME and IG_PASSWORD in .env.');
+  if (!force && profileCache && Date.now() < profileCacheUntil) return profileCache;
+  if (profileRequest) return profileRequest;
+  profileRequest = authOrchestrator.getStatus()
     .then(result => {
       profileCache = result;
       profileCacheUntil = Date.now() + PROFILE_CACHE_TTL_MS;
       return result;
     })
-    .finally(() => {
-      profileRequest = null;
-    });
+    .finally(() => { profileRequest = null; });
   return profileRequest;
 }
 
@@ -166,36 +180,33 @@ export async function getInstagramProfile(options = {}) {
 export async function loginInstagram() {
   if (!instagramConfigured()) throw new Error('Set IG_USERNAME and IG_PASSWORD in .env.');
   if (loginRequest) return loginRequest;
-
   const now = Date.now();
   const elapsed = now - lastLoginStartedAt;
   if (lastLoginStartedAt && elapsed < LOGIN_COOLDOWN_MS) {
     const remaining = Math.ceil((LOGIN_COOLDOWN_MS - elapsed) / 1000);
-    throw new Error(
-      'Login password baru saja dicoba. Percobaan berikutnya dikunci selama ' +
-      remaining + ' detik untuk mencegah login berulang dan checkpoint akun.'
-    );
+    throw new Error('Autentikasi Instagram baru dicoba. Cooldown lokal tersisa ' + remaining + ' detik.');
   }
-
   lastLoginStartedAt = now;
-  loginRequest = runBridge({ action: 'login' })
+  loginRequest = authOrchestrator.login()
     .then(result => {
       profileCache = result;
       profileCacheUntil = Date.now() + PROFILE_CACHE_TTL_MS;
       return result;
     })
-    .finally(() => {
-      loginRequest = null;
-    });
+    .finally(() => { loginRequest = null; });
   return loginRequest;
+}
+
+export async function getInstagramProviderStatus() {
+  return authOrchestrator.getStatusSnapshot();
 }
 
 export async function publishImage({ filePath, caption }) {
   if (!instagramConfigured()) throw new Error('Set IG_USERNAME and IG_PASSWORD in .env.');
-  return runBridge({ action: 'publish_image', media_path: filePath, caption });
+  return authOrchestrator.publish('image', { filePath, caption });
 }
 
 export async function publishReel({ filePath, caption }) {
   if (!instagramConfigured()) throw new Error('Set IG_USERNAME and IG_PASSWORD in .env.');
-  return runBridge({ action: 'publish_reel', media_path: filePath, caption });
+  return authOrchestrator.publish('reel', { filePath, caption });
 }

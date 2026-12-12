@@ -5,7 +5,8 @@ import {
   getInstagramProviderStatus,
   resetInstagramAuthBlock,
   resolveInstagramPublishUncertain,
-  instagramConfigured
+  instagramConfigured,
+  instagramCredentialsConfigured
 } from '../src/lib/instagram.js';
 import { publishFromMessage } from '../src/handlers/message.js';
 import { syncAutopilotInstagramIdentity } from '../src/lib/autopilot.js';
@@ -153,8 +154,8 @@ export default {
     }
 
     if (command === 'iglogin') {
-      if (!instagramConfigured()) {
-        await reply('Login Instagram belum dikonfigurasi. Isi IG_USERNAME dan IG_PASSWORD di .env pada server.');
+      if (!instagramCredentialsConfigured()) {
+        await reply('Password login bot tidak dikonfigurasi. Lakukan autentikasi melalui Nexora CLI; Autopilot akan memakai sesi bersama dari IG_SESSION_FILE.');
         return;
       }
       await reply('Memulai satu percobaan autentikasi password Instagram. Jangan kirim .iglogin berulang kali...');

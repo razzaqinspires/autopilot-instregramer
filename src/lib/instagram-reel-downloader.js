@@ -31,7 +31,7 @@ export function normalizePublicReelUrl(rawUrl) {
 
 function resolvePython() {
   const configured = String(config.instagram.pythonBin || '').trim();
-  if (/\\s+[A-Za-z_][A-Za-z0-9_]*=/.test(configured)) {
+  if (/\s+[A-Za-z_][A-Za-z0-9_]*=/.test(configured)) {
     throw new Error('Konfigurasi PYTHON_BIN tidak valid: pisahkan setiap variabel .env ke baris tersendiri. PYTHON_BIN hanya boleh berisi path executable Python.');
   }
   const venv = path.resolve('.venv/bin/python');

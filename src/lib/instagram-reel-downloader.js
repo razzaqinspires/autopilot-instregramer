@@ -120,8 +120,9 @@ export async function downloadInstagramReel(rawUrl, {
 
   inFlight = true;
   if (cooldownMs > 0) lastStartedAt = Date.now();
-  const directory = await mkdtemp(path.join(os.tmpdir(), 'autopilot-reel-'));
+  let directory;
   try {
+    directory = await mkdtemp(path.join(os.tmpdir(), 'autopilot-reel-'));
     const result = await run({
       url,
       output_dir: directory,
@@ -144,7 +145,7 @@ export async function downloadInstagramReel(rawUrl, {
       title: result.title || ''
     };
   } finally {
-    await rm(directory, { recursive: true, force: true }).catch(() => {});
+    if (directory) await rm(directory, { recursive: true, force: true }).catch(() => {});
     inFlight = false;
   }
 }

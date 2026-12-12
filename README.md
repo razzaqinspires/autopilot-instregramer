@@ -1,9 +1,16 @@
 # AUTOPILOT INSTREGRAMER
 
-**Current release: 0.10.3** — session-only Instagram profile checks, serialized bridge operations, sanitized CAA login diagnostics, and Chokidar hot reload.
+**Current release: 0.10.4** — session-only Instagram profile checks, serialized bridge operations, sanitized CAA login diagnostics, socket-safe WhatsApp replies, and Chokidar hot reload.
 
 
 WhatsApp self-bot for publishing Instagram feed images and Reels. Version 0.6.1 adds reproducible Python environment setup and interpreter detection for the Instagram bridge; version 0.6.0 introduced the persistent, owner-controlled publishing queue.
+
+## Release 0.10.4
+
+- Wait for the Baileys socket to become ready before sending command replies.
+- Treat only a confirmed closed-socket race (including Baileys status 428) as a skipped reply, preventing a secondary message-handler error when the WhatsApp connection drops.
+- Preserve normal error propagation for unrelated WhatsApp send failures.
+- Instagram ClientNeedsUpgradeError after a CAA no-session result is not treated as proof of a wrong password or outdated local package. Do not repeat login attempts or rotate app profiles to work around it; review account prompts in the official Instagram app.
 
 ## Release 0.6.1
 

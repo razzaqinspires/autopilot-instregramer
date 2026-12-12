@@ -152,7 +152,7 @@ const authOrchestrator = createInstagramAuthOrchestrator({
 });
 
 async function readAccountSnapshot({ force = false } = {}) {
-  if (!instagramConfigured()) throw new Error('Set IG_USERNAME and IG_PASSWORD in .env.');
+  if (!instagramConfigured()) throw new Error('Set IG_SESSION_FILE to a valid saved session, or configure IG_USERNAME and IG_PASSWORD in .env.');
   if (!force && profileCache && Date.now() < profileCacheUntil) return profileCache;
   if (profileRequest) return profileRequest;
   profileRequest = authOrchestrator.getStatus()
@@ -165,8 +165,12 @@ async function readAccountSnapshot({ force = false } = {}) {
   return profileRequest;
 }
 
-export function instagramConfigured() {
+export function instagramCredentialsConfigured() {
   return Boolean(config.instagram.username && config.instagram.password);
+}
+
+export function instagramConfigured() {
+  return instagramCredentialsConfigured() || existsSync(path.resolve(config.instagram.sessionFile));
 }
 
 export async function getInstagramStatus(options = {}) {
@@ -178,7 +182,7 @@ export async function getInstagramProfile(options = {}) {
 }
 
 export async function loginInstagram() {
-  if (!instagramConfigured()) throw new Error('Set IG_USERNAME and IG_PASSWORD in .env.');
+  if (!instagramCredentialsConfigured()) throw new Error('Password login is unavailable: configure IG_USERNAME and IG_PASSWORD, or authenticate once through Nexora CLI and use the shared session.');
   if (loginRequest) return loginRequest;
   const now = Date.now();
   const elapsed = now - lastLoginStartedAt;

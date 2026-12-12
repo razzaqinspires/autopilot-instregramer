@@ -98,7 +98,8 @@ test('provider cooldown allows a later run to use the next provider', async t =>
   await assert.rejects(orchestrator.login(), /transport unavailable/i);
   const status = await orchestrator.getStatusSnapshot();
   assert.ok(status.providers.igflare.cooldownSeconds > 0);
-  now += 121_000;
+  // Retry while IgFlare is still cooling down; the orchestrator should use Instagrapi.
+  now += 30_000;
   const result = await orchestrator.login();
   assert.equal(result.provider, 'instagrapi');
   assert.deepEqual(calls, ['igflare.login', 'instagrapi.login']);

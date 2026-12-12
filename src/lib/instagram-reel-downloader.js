@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -31,18 +32,8 @@ export function normalizePublicReelUrl(rawUrl) {
 function resolvePython() {
   const configured = String(config.instagram.pythonBin || '').trim();
   const venv = path.resolve('.venv/bin/python');
-  if ((!configured || ['python', 'python3'].includes(configured)) && process.env.HOME && venv) {
-    try {
-      // The venv is the same isolated interpreter used by the Instagram bridge.
-      if (requireVenvExists()) return venv;
-    } catch {}
-  }
+  if ((!configured || ['python', 'python3'].includes(configured)) && existsSync(venv)) return venv;
   return configured || 'python3';
-}
-
-function requireVenvExists() {
-  return Boolean(process.env.AUTOPILOT_PYTHON_VENV === '1') ||
-    process.platform === 'android' || process.env.VIRTUAL_ENV === path.resolve('.venv');
 }
 
 function safeChildEnv() {

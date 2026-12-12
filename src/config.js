@@ -18,8 +18,7 @@ export const config = Object.freeze({
     sessionFile: process.env.IG_SESSION_FILE || './data/private/instagram-session.json',
     igflareSessionFile: process.env.IGFLARE_SESSION_FILE || './data/private/igflare-session.enc',
     sessionEncryptionKey: process.env.IG_SESSION_ENCRYPTION_KEY || '',
-    pythonBin: process.env.PYTHON_BIN || 'python3',
-    reelApiUrl: process.env.IG_REEL_API_URL || ''
+    pythonBin: process.env.PYTHON_BIN || 'python3'
   }
 });
 

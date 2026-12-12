@@ -65,6 +65,19 @@ async function sendProfile(context, { force = false, heading = 'Profil Instagram
 
 export default {
   name: 'instagram-publisher',
+  menuSection: 'INSTAGRAM ACCOUNT & PUBLISHING',
+  commandDescriptions: {
+    igstatus: 'validasi sesi tersimpan',
+    iglogin: 'satu percobaan login eksplisit',
+    igprofile: 'kartu profil dan statistik akun',
+    profile: 'alias kartu profil Instagram',
+    igpost: 'unggah gambar ke Feed',
+    igreel: 'unggah video MP4 ke Reels',
+    igdownload: 'unduh Reel publik secara lokal dan kirim ke WhatsApp',
+    igproviders: 'status provider autentikasi',
+    igauthreset: 'reset blok autentikasi dengan konfirmasi',
+    igpublishresolve: 'rekonsiliasi status publikasi'
+  },
   commands: ['igstatus', 'iglogin', 'igprofile', 'profile', 'igpost', 'igreel', 'igdownload', 'igproviders', 'igauthreset', 'igpublishresolve'],
   ownerOnly: true,
   async execute(context) {
@@ -167,17 +180,22 @@ export default {
 
     if (command === 'igdownload') {
       if (!rawArgs) {
-        await reply('Sertakan URL Reel publik. Contoh: .igdownload https://www.instagram.com/reel/SHORTCODE/');
+        await reply('Sertakan URL Reel Instagram. Contoh: .igdownload https://www.instagram.com/reel/SHORTCODE/');
         return;
       }
-      await reply('Memulai download Reel publik. File akan dikirim kembali ke chat ini; tidak ada auto-upload ke Instagram.');
+      // Do not announce progress until local dependency and download validation
+      // have succeeded; this avoids a misleading "started" message on failure.
       const downloaded = await downloadInstagramReel(rawArgs);
-      await sendWhatsAppMessage(sock, jid, {
+      await sendWhatsAppMessage(context.sock, context.jid, {
         video: downloaded.buffer,
         mimetype: downloaded.mimeType,
-        caption: 'Instagram Reel berhasil diunduh.\\nNama file: ' + downloaded.fileName +
-          '\\nUkuran: ' + number(downloaded.bytes) + ' bytes.'
-      }, { quoted: message });
+        caption: [
+          'Instagram Reel berhasil diunduh secara lokal.',
+          'Nama file: ' + downloaded.fileName,
+          'Ukuran: ' + number(downloaded.bytes) + ' bytes.',
+          'Publikasi ke Instagram tidak dilakukan.'
+        ].join('\\n')
+      }, { quoted: context.message });
       return;
     }
 

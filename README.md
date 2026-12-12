@@ -1,9 +1,18 @@
 # AUTOPILOT INSTREGRAMER
 
-**Current release: 0.10.6** — owner-only public Instagram Reel download to WhatsApp, with a self-hosted Vercel API endpoint and bounded streaming.
+**Current release: 0.10.7** — owner-only public Instagram Reel download to WhatsApp, with a self-hosted Vercel API endpoint and bounded streaming.
 
 
 WhatsApp self-bot for publishing Instagram feed images and Reels. Version 0.6.1 adds reproducible Python environment setup and interpreter detection for the Instagram bridge; version 0.6.0 introduced the persistent, owner-controlled publishing queue.
+
+## Release 0.10.7
+
+- Add IgFlare 0.1.0 as the first private-API provider candidate, with encrypted AES-256-GCM session persistence.
+- Route saved-session discovery, login, image publishing and Reel publishing through a persistent provider orchestrator.
+- Prefer the provider that last validated successfully on the next run; use IgFlare first when no successful provider is recorded.
+- Add provider cooldowns, exponential backoff, rate-limit-wide pauses, and explicit manual recovery for security blocks.
+- Prevent duplicate uploads after an uncertain publish result until the owner reconciles the post in Instagram.
+- Require Node.js 22 or newer for IgFlare compatibility.
 
 ## Release 0.10.6
 
@@ -37,7 +46,7 @@ WhatsApp self-bot for publishing Instagram feed images and Reels. Version 0.6.1 
 
 ## Stack
 
-- Node.js 20+ — WhatsApp WebSocket and dynamic ESM plugins
+- Node.js 22+ — WhatsApp WebSocket, IgFlare and dynamic ESM plugins
 - Baileys 7.1.1 — WhatsApp linked-device connection
 - Python 3.11+ — Instagram client bridge
 - instagrapi 3.2.26 — pinned upstream Instagram private/mobile API wrapper
@@ -228,6 +237,41 @@ Some Instagram challenges must be completed in the official Instagram app. The b
 
 
 
+
+## Instagram provider orchestration v0.10.7
+
+Authentication and publishing use a persistent provider registry:
+
+1. The provider that last validated successfully is checked first on the next run, allowing its saved session to be reused.
+2. If no successful provider is recorded, IgFlare is checked first.
+3. Instagrapi remains the secondary provider.
+
+IgFlare is an unofficial private API client and is not affiliated with Meta or Instagram. Its use may conflict with Instagram's terms and may result in account restrictions. Use only accounts you own or are authorized to operate. The bot does not bypass login challenges, checkpoints, two-factor authentication, or rate limits.
+
+Install Node dependencies after pulling:
+
+```bash
+npm install --no-audit --no-fund --package-lock=false
+```
+
+Add a persistent key to the local `.env` (never commit it):
+
+```bash
+openssl rand -base64 32
+```
+
+Copy the generated value to `IG_SESSION_ENCRYPTION_KEY`. Keep the key stable: changing it makes the existing encrypted IgFlare session unreadable. The encrypted session is stored at `IGFLARE_SESSION_FILE` (default `data/private/igflare-session.enc`) with restrictive file permissions. Do not delete or overwrite it as a troubleshooting step.
+
+Provider state is stored locally in `data/private/instagram-auth-state.json`. It records provider outcomes and cooldowns, but never passwords, cookies, access tokens, or verification codes.
+
+Owner-only WhatsApp commands:
+- `.igproviders` — show the last successful provider, cooldowns, error codes and manual-review blocks.
+- `.igauthreset CONFIRMED` — clear a persisted authentication block only after reviewing the account in the official Instagram app.
+- `.igpublishresolve CONFIRMED` — clear an uncertain-publish block only after checking whether the post or Reel already exists in the Instagram profile. Never use this to trigger a blind retry.
+
+A rate-limit response pauses all provider login attempts for at least five minutes. A checkpoint, challenge, 2FA, bad-password, or suspension result stops authentication and requires manual account review. A network failure applies provider cooldown; the orchestrator does not repeat a login in the same run. An upload with an uncertain outcome blocks further uploads until manually reconciled, preventing duplicate posts.
+
+IgFlare's private protocol is version-sensitive and has not been verified against the live Instagram service by this repository's CI. Automated tests use mocked providers and encrypted-session fixtures only; they do not authenticate against Instagram or prove live publishing compatibility.
 
 ## Singleton Chokidar supervisor and hot reload v0.10.0
 

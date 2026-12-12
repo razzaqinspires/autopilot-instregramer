@@ -158,7 +158,7 @@ export async function validateIgFlareSession() {
     return normalizeProfile(account, client, 'status');
   } catch (error) {
     const name = error?.name || error?.constructor?.name || 'Error';
-    if (['LoginRequiredError', 'CaaTwoFactorRequiredError', 'TwoFactorRequiredError'].includes(name)) {
+    if (name === 'LoginRequiredError') {
       throw new IgFlareProviderError('SESSION_INVALID', 'Sesi IgFlare tidak lagi valid.', error);
     }
     throw error;
@@ -188,10 +188,17 @@ export async function loginIgFlare() {
     return normalizeProfile(account, client, 'login');
   } catch (error) {
     const name = error?.name || error?.constructor?.name || 'Error';
+    if (['RateLimitError', 'PleaseWaitError'].includes(name)) {
+      throw new IgFlareProviderError(
+        'RATE_LIMIT',
+        'IgFlare menerima pembatasan permintaan. Semua provider harus menunggu cooldown.',
+        error
+      );
+    }
     const securityErrors = new Set([
       'ChallengeRequiredError', 'CaaTwoFactorRequiredError', 'TwoFactorRequiredError',
       'InvalidVerificationCodeError', 'BadPasswordError', 'AccountSuspendedError',
-      'FeedbackRequiredError', 'SentryBlockError', 'RateLimitError', 'PleaseWaitError'
+      'FeedbackRequiredError', 'SentryBlockError'
     ]);
     if (securityErrors.has(name)) {
       throw new IgFlareProviderError('AUTH_STOP', `IgFlare menghentikan autentikasi: ${name}. Selesaikan pemeriksaan akun di aplikasi Instagram resmi.`, error);

@@ -170,7 +170,7 @@ export async function downloadInstagramReel(rawUrl, {
   }
 
   downloadInProgress = true;
-  lastDownloadStartedAt = now;
+  if (cooldownMs > 0) lastDownloadStartedAt = now;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(new Error('Timeout saat mengunduh Reel.')), timeoutMs);
   timeout.unref?.();

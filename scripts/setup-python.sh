@@ -43,9 +43,11 @@ PYTHON="$ROOT_DIR/.venv/bin/python"
 import sys
 import instagrapi
 import PIL
+import yt_dlp
 
 print("Python:", sys.executable)
 print("instagrapi:", instagrapi.__version__)
 print("Pillow:", PIL.__version__)
-print("Python Instagram environment is ready.")
+print("yt-dlp:", yt_dlp.version.__version__)
+print("Python Instagram and local media environment is ready.")
 PY

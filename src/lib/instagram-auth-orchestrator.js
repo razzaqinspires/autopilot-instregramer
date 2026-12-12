@@ -42,8 +42,20 @@ export function isSecurityStop(error) {
 }
 
 export function isRateLimited(error) {
-  return errorNames(error).some(name => RATE_LIMIT_ERRORS.has(name))
-    || /rate.limit|too many requests|please wait a few minutes/i.test(String(error?.message || ''));
+  const message = [
+    error?.message,
+    error?.cause?.message,
+    error?.cause?.cause?.message
+  ].filter(Boolean).join(' ');
+  const status = Number(
+    error?.statusCode ?? error?.status ??
+    error?.cause?.statusCode ?? error?.cause?.status ??
+    error?.cause?.response?.status ?? 0
+  );
+  return providerErrorCode(error) === 'RATE_LIMIT'
+    || status === 429
+    || errorNames(error).some(name => RATE_LIMIT_ERRORS.has(name))
+    || /(?:http|status(?:\s+code)?)\s*[:=]?\s*429\b|rate.limit|too many requests|please wait a few minutes/i.test(message);
 }
 
 function isSessionMiss(error) {

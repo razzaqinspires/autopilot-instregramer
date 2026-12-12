@@ -1,9 +1,16 @@
 # AUTOPILOT INSTREGRAMER
 
-**Current release: 0.10.4** — session-only Instagram profile checks, serialized bridge operations, sanitized CAA login diagnostics, socket-safe WhatsApp replies, and Chokidar hot reload.
+**Current release: 0.10.5** — supervisor without filesystem lock files, session-only Instagram profile checks, sanitized CAA login diagnostics, and socket-safe WhatsApp replies.
 
 
 WhatsApp self-bot for publishing Instagram feed images and Reels. Version 0.6.1 adds reproducible Python environment setup and interpreter detection for the Instagram bridge; version 0.6.0 introduced the persistent, owner-controlled publishing queue.
+
+## Release 0.10.5
+
+- Remove the supervisor filesystem lock directory, owner metadata, stale-lock detection, acquisition, and release lifecycle.
+- Startup no longer fails because of a stale `data/runtime/supervisor.lock` left by an earlier process.
+- The supervisor still manages its own worker lifecycle, graceful shutdown, orphan cleanup, crash recovery, and hot reload.
+- Without a cross-process lock, starting multiple supervisor instances manually can create duplicate bot connections. Run only one `npm start` instance per project.
 
 ## Release 0.10.4
 

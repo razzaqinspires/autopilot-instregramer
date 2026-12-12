@@ -5,7 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   createInstagramAuthOrchestrator,
-  isSecurityStop
+  isSecurityStop,
+  isRateLimited
 } from '../src/lib/instagram-auth-orchestrator.js';
 import { EncryptedSessionStore } from '../src/lib/instagram-provider-igflare.js';
 
@@ -112,9 +113,111 @@ test('publishing uses the validated session provider and never cross-falls back'
   assert.deepEqual(calls, ['igflare.status', 'igflare.publishReel']);
 });
 
-test('security classifications are fail-closed', () => {
+test('security and rate-limit classifications remain separate', () => {
   assert.equal(isSecurityStop(Object.assign(new Error('challenge'), { code: 'AUTH_STOP' })), true);
   assert.equal(isSecurityStop(new Error('ordinary programming error')), false);
+  const rate = new Error('Please wait a few minutes');
+  rate.name = 'RateLimitError';
+  assert.equal(isRateLimited(rate), true);
+  assert.equal(isSecurityStop(rate), false);
+});
+
+test('last successful provider is preferred on the next run', async t => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'autopilot-provider-order-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const stateFile = path.join(dir, 'state.json');
+  const calls = [];
+  const first = createInstagramAuthOrchestrator({
+    stateFile,
+    now: () => 1_800_000_000_000,
+    igflare: {
+      status: async () => { calls.push('igflare.status'); const error = new Error('no session'); error.code = 'SESSION_MISSING'; throw error; }
+    },
+    instagrapi: { status: async () => { calls.push('instagrapi.status'); return { username: 'owner' }; } }
+  });
+  assert.equal((await first.getStatus()).provider, 'instagrapi');
+  calls.length = 0;
+  const second = createInstagramAuthOrchestrator({
+    stateFile,
+    now: () => 1_800_000_000_000,
+    igflare: { status: async () => { calls.push('igflare.status'); return { username: 'owner' }; } },
+    instagrapi: { status: async () => { calls.push('instagrapi.status'); return { username: 'owner' }; } }
+  });
+  assert.equal((await second.getStatus()).provider, 'instagrapi');
+  assert.deepEqual(calls, ['instagrapi.status']);
+});
+
+test('read-only session validation fails over after a transient network error', async t => {
+  const { orchestrator, calls } = await fixture(t, {
+    igflare: {
+      status: async () => {
+        calls.push('igflare.status');
+        const error = new Error('connection reset');
+        error.code = 'ECONNRESET';
+        throw error;
+      }
+    }
+  });
+  const result = await orchestrator.getStatus();
+  assert.equal(result.provider, 'instagrapi');
+  assert.deepEqual(calls, ['igflare.status', 'instagrapi.status']);
+});
+
+test('rate limit pauses all provider login attempts instead of switching clients', async t => {
+  const { orchestrator, calls } = await fixture(t, {
+    igflare: {
+      login: async () => {
+        calls.push('igflare.login');
+        const error = new Error('Please wait a few minutes');
+        error.name = 'RateLimitError';
+        throw error;
+      }
+    }
+  });
+  await assert.rejects(orchestrator.login(), /Please wait/i);
+  await assert.rejects(orchestrator.login(), /semua provider dijeda/i);
+  assert.deepEqual(calls, ['igflare.login']);
+  assert.ok((await orchestrator.getStatusSnapshot()).rateLimitCooldownSeconds > 0);
+});
+
+test('uncertain publication blocks future uploads until explicitly reconciled', async t => {
+  let attempts = 0;
+  const { orchestrator, calls } = await fixture(t, {
+    igflare: {
+      publishReel: async () => {
+        calls.push('igflare.publishReel');
+        attempts += 1;
+        if (attempts === 1) {
+          const error = new Error('publish response was lost');
+          error.code = 'PUBLISH_UNCERTAIN';
+          throw error;
+        }
+        return { media_id: 'm2' };
+      }
+    }
+  });
+  await assert.rejects(orchestrator.publish('reel', { filePath: '/tmp/video.mp4', caption: 'test' }), /publish response was lost/i);
+  await assert.rejects(orchestrator.publish('reel', { filePath: '/tmp/video.mp4', caption: 'test' }), /dikunci/i);
+  await assert.rejects(orchestrator.resolvePublishUncertain(''), /CONFIRMED/i);
+  assert.equal(await orchestrator.resolvePublishUncertain('CONFIRMED'), true);
+  const result = await orchestrator.publish('reel', { filePath: '/tmp/video.mp4', caption: 'test' });
+  assert.equal(result.provider, 'igflare');
+  assert.deepEqual(calls, ['igflare.status', 'igflare.publishReel', 'igflare.status', 'igflare.publishReel']);
+});
+
+test('manual auth block can only be cleared with explicit confirmation', async t => {
+  const { orchestrator } = await fixture(t, {
+    igflare: {
+      login: async () => {
+        const error = new Error('checkpoint required');
+        error.code = 'AUTH_STOP';
+        throw error;
+      }
+    }
+  });
+  await assert.rejects(orchestrator.login(), /checkpoint/i);
+  await assert.rejects(orchestrator.resetAuthBlock(''), /CONFIRMED/i);
+  assert.equal(await orchestrator.resetAuthBlock('CONFIRMED'), true);
 });
 
 test('IgFlare session store encrypts data and rejects the wrong key', async t => {

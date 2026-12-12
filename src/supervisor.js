@@ -1,7 +1,7 @@
-import { mkdir, readFile, rm, stat, writeFile, readlink } from 'node:fs/promises';
+
 import { spawn, execFile as execFileCallback } from 'node:child_process';
 import { promisify } from 'node:util';
-import { randomUUID } from 'node:crypto';
+
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { watch } from 'chokidar';
@@ -12,8 +12,6 @@ const execFile = promisify(execFileCallback);
 const APP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WORKER_ENTRY = path.join(APP_ROOT, 'src', 'index.js');
 const SUPERVISOR_ENTRY = path.join(APP_ROOT, 'src', 'supervisor.js');
-const LOCK_DIR = path.join(APP_ROOT, 'data', 'runtime', 'supervisor.lock');
-const LOCK_OWNER_FILE = path.join(LOCK_DIR, 'owner.json');
 const SUPERVISOR_BOOTSTRAP_FILES = new Set(['src/supervisor.js', 'src/lib/supervisor-policy.js', 'package.json', 'package-lock.json', 'npm-shrinkwrap.json']);
 const WATCH_PATHS = [
   'src',
@@ -35,7 +33,6 @@ const MAX_LOG_DETAIL = 3000;
 
 process.umask(0o077);
 
-let lockToken = null;
 let watcher = null;
 let worker = null;
 let orphanCleanup = null;
@@ -59,18 +56,6 @@ function log(level, message, details = {}) {
 }
 
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
-
-async function processExists(pid) {
-  if (!Number.isSafeInteger(pid) || pid <= 1) return false;
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    if (error.code === 'ESRCH') return false;
-    if (error.code === 'EPERM') return true;
-    throw error;
-  }
-}
 
 function signalWorkerTree(child, signal) {
   if (process.platform !== 'win32' && Number.isSafeInteger(child.pid)) {
@@ -125,110 +110,6 @@ async function terminateOrphanedWorkerTree(child) {
     if (error.code !== 'ESRCH') throw error;
   }
   return waitForWorkerTreeExit(child, WORKER_KILL_WAIT_MS);
-}
-
-async function inspectExistingLock() {
-  let owner;
-  try {
-    owner = JSON.parse(await readFile(LOCK_OWNER_FILE, 'utf8'));
-  } catch (error) {
-    if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error;
-    const details = await stat(LOCK_DIR).catch(() => null);
-    if (!details) return 'stale';
-    return Date.now() - details.mtimeMs > 5000 ? 'stale' : 'initializing';
-  }
-
-  if (!owner || owner.appRoot !== APP_ROOT || !Number.isSafeInteger(owner.pid)) {
-    return 'foreign';
-  }
-  if (!(await processExists(owner.pid))) return 'stale';
-
-  let processCwd = '';
-  let commandLine = '';
-  try {
-    [processCwd, commandLine] = await Promise.all([
-      readlink('/proc/' + owner.pid + '/cwd'),
-      readFile('/proc/' + owner.pid + '/cmdline', 'utf8')
-    ]);
-  } catch {
-    return 'unverifiable';
-  }
-
-  if (path.resolve(processCwd) === APP_ROOT &&
-      commandLine.includes('supervisor.js') &&
-      commandLine.includes(APP_ROOT)) {
-    return 'active';
-  }
-  return 'foreign';
-}
-
-async function acquireSupervisorLock() {
-  await mkdir(path.dirname(LOCK_DIR), { recursive: true, mode: 0o700 });
-  lockToken = randomUUID();
-
-  for (let attempt = 0; attempt < 12; attempt += 1) {
-    try {
-      await mkdir(LOCK_DIR, { mode: 0o700 });
-      try {
-        const owner = {
-          pid: process.pid,
-          appRoot: APP_ROOT,
-          supervisorEntry: SUPERVISOR_ENTRY,
-          token: lockToken,
-          startedAt: new Date().toISOString(),
-          node: process.version
-        };
-        await writeFile(LOCK_OWNER_FILE, JSON.stringify(owner, null, 2) + '\n', {
-          encoding: 'utf8',
-          mode: 0o600,
-          flag: 'wx'
-        });
-        log('info', 'Supervisor lock acquired', { pid: process.pid });
-        return;
-      } catch (error) {
-        await rm(LOCK_DIR, { recursive: true, force: true }).catch(() => {});
-        throw error;
-      }
-    } catch (error) {
-      if (error.code !== 'EEXIST') throw error;
-      const state = await inspectExistingLock();
-      if (state === 'active') {
-        throw new Error('Autopilot supervisor already runs for this project. Refusing to start a second bot process.');
-      }
-      if (state === 'foreign' || state === 'unverifiable') {
-        throw new Error('Supervisor lock exists but its owner cannot be safely verified. Inspect ' + LOCK_OWNER_FILE + ' before removing it.');
-      }
-      if (state === 'initializing') {
-        await delay(250);
-        continue;
-      }
-      if (state === 'stale') {
-        throw new Error(
-          'A stale supervisor lock was found. Automatic deletion is disabled to avoid a lock race. ' +
-          'Verify no supervisor process is running, then remove ' + LOCK_DIR + ' manually.'
-        );
-      }
-      throw new Error('Supervisor lock is already held or cannot be verified safely. Refusing a second process.');
-    }
-  }
-  throw new Error('Could not acquire supervisor lock after stale-lock recovery attempts.');
-}
-
-async function releaseSupervisorLock() {
-  if (!lockToken) return;
-  try {
-    const owner = JSON.parse(await readFile(LOCK_OWNER_FILE, 'utf8'));
-    if (owner.token === lockToken && owner.pid === process.pid) {
-      await rm(LOCK_DIR, { recursive: true, force: true });
-      log('info', 'Supervisor lock released');
-    } else {
-      log('warn', 'Supervisor lock ownership changed; leaving lock untouched');
-    }
-  } catch (error) {
-    if (error.code !== 'ENOENT') log('error', 'Could not release supervisor lock', { message: error.message });
-  } finally {
-    lockToken = null;
-  }
 }
 
 function createWorkerEnvironment() {
@@ -480,13 +361,11 @@ async function shutdown(exitCode = 0) {
       await stopWorker('supervisor shutdown');
     } catch (error) {
       workerStopped = false;
-      log('fatal', 'Worker could not be stopped safely; refusing to release supervisor lock', {
+      log('fatal', 'Worker could not be stopped safely', {
         message: error.message,
         pid: worker?.pid || null
       });
     }
-
-    if (workerStopped) await releaseSupervisorLock();
     process.exitCode = exitCode;
     log(exitCode === 0 ? 'info' : 'fatal', 'Supervisor shutdown complete', { exitCode });
   })();
@@ -494,7 +373,6 @@ async function shutdown(exitCode = 0) {
 }
 
 async function main() {
-  await acquireSupervisorLock();
 
   process.once('SIGINT', () => void shutdown(0));
   process.once('SIGTERM', () => void shutdown(0));
@@ -547,8 +425,7 @@ async function main() {
   log('info', 'Chokidar hot reload ready', {
     roots: WATCH_PATHS,
     debounceMs: RELOAD_DEBOUNCE_MS,
-    workerGraceMs: WORKER_GRACE_MS,
-    lockDir: LOCK_DIR
+    workerGraceMs: WORKER_GRACE_MS
   });
   startWorker();
 }

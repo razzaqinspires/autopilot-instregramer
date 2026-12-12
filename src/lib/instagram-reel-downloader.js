@@ -1,58 +1,26 @@
-import { isIP } from 'node:net';
+import { spawn } from 'node:child_process';
+import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { config } from '../config.js';
 
-const REQUEST_TIMEOUT_MS = 45_000;
-const DOWNLOAD_COOLDOWN_MS = 30_000;
-const MAX_REDIRECTS = 4;
-
-let lastDownloadStartedAt = 0;
-let downloadInProgress = false;
-
-function publicHttpsUrl(value, label) {
-  let parsed;
-  try {
-    parsed = new URL(String(value));
-  } catch {
-    throw new Error(label + ' bukan URL yang valid.');
-  }
-
-  const hostname = parsed.hostname.toLowerCase().replace(/\.$/, '');
-  if (parsed.protocol !== 'https:' || parsed.username || parsed.password || !hostname) {
-    throw new Error(label + ' harus menggunakan HTTPS tanpa kredensial.');
-  }
-  if (
-    isIP(hostname) ||
-    hostname === 'localhost' ||
-    hostname.endsWith('.localhost') ||
-    hostname.endsWith('.local') ||
-    hostname.endsWith('.internal') ||
-    hostname.endsWith('.lan') ||
-    hostname.endsWith('.test')
-  ) {
-    throw new Error(label + ' harus menggunakan hostname publik.');
-  }
-  return parsed;
-}
+const bridgePath = path.resolve('python/reel_download_bridge.py');
+const TIMEOUT_MS = 120_000;
+const COOLDOWN_MS = 30_000;
+let lastStartedAt = 0;
+let inFlight = false;
 
 export function normalizePublicReelUrl(rawUrl) {
   let parsed;
-  try {
-    parsed = new URL(String(rawUrl).trim());
-  } catch {
-    throw new Error('URL Instagram tidak valid.');
-  }
-
-  const hostname = parsed.hostname.toLowerCase().replace(/^www\./, '');
-  if (!['instagram.com', 'm.instagram.com'].includes(hostname)) {
-    throw new Error('Hanya URL dari instagram.com yang diterima.');
-  }
-  if (parsed.username || parsed.password || parsed.port) {
-    throw new Error('URL Instagram tidak boleh berisi kredensial atau port khusus.');
+  try { parsed = new URL(String(rawUrl).trim()); }
+  catch { throw new Error('URL Instagram tidak valid.'); }
+  const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+  if (!['instagram.com', 'm.instagram.com'].includes(host) || parsed.username || parsed.password || parsed.port) {
+    throw new Error('Hanya URL HTTPS Instagram yang valid yang diterima.');
   }
   if (!/^\/(?:reel|reels)\/[A-Za-z0-9_-]+\/?$/i.test(parsed.pathname)) {
-    throw new Error('URL harus menuju Reel publik (/reel/ atau /reels/), bukan profil, Story, atau post foto.');
+    throw new Error('URL harus menuju Reel Instagram, bukan profil, Story, atau postingan foto.');
   }
-
   parsed.protocol = 'https:';
   parsed.hostname = 'www.instagram.com';
   parsed.search = '';
@@ -60,169 +28,132 @@ export function normalizePublicReelUrl(rawUrl) {
   return parsed.toString();
 }
 
-export function extractReelVideoUrl(payload) {
-  const value = payload?.data?.url;
-  if (typeof value !== 'string' || !value.trim()) return null;
-  return value.trim();
+function resolvePython() {
+  const configured = String(config.instagram.pythonBin || '').trim();
+  const venv = path.resolve('.venv/bin/python');
+  if ((!configured || ['python', 'python3'].includes(configured)) && process.env.HOME && venv) {
+    try {
+      // The venv is the same isolated interpreter used by the Instagram bridge.
+      if (requireVenvExists()) return venv;
+    } catch {}
+  }
+  return configured || 'python3';
 }
 
-async function fetchWithSafeRedirects(fetchImpl, rawUrl, {
-  signal,
-  headers,
-  sameOrigin = false
-} = {}) {
-  let current = publicHttpsUrl(rawUrl, 'URL request');
-  const initialOrigin = current.origin;
+function requireVenvExists() {
+  return Boolean(process.env.AUTOPILOT_PYTHON_VENV === '1') ||
+    process.platform === 'android' || process.env.VIRTUAL_ENV === path.resolve('.venv');
+}
 
-  for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects += 1) {
-    const response = await fetchImpl(current, {
-      method: 'GET',
-      redirect: 'manual',
-      headers,
-      signal
+function safeChildEnv() {
+  const env = { ...process.env };
+  for (const key of Object.keys(env)) {
+    if (/^(IG_|WHATSAPP_|OWNER_NUMBER$|PAIRING_NUMBER$|.*TOKEN$|.*SECRET$|.*PASSWORD$|.*COOKIE$)/i.test(key)) {
+      delete env[key];
+    }
+  }
+  return env;
+}
+
+function runBridge(request, { pythonBin, timeoutMs }) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(pythonBin, [bridgePath], {
+      cwd: process.cwd(),
+      env: safeChildEnv(),
+      stdio: ['pipe', 'pipe', 'pipe'],
+      windowsHide: true,
+      shell: false
     });
-
-    if (![301, 302, 303, 307, 308].includes(response.status)) return response;
-
-    const location = response.headers?.get('location');
-    if (!location) throw new Error('Server mengembalikan redirect tanpa Location.');
-    const next = publicHttpsUrl(new URL(location, current).toString(), 'URL redirect');
-    if (sameOrigin && next.origin !== initialOrigin) {
-      throw new Error('Redirect endpoint downloader menuju domain lain; permintaan dihentikan.');
-    }
-    await response.body?.cancel().catch(() => {});
-    current = next;
-  }
-
-  throw new Error('Terlalu banyak redirect dari endpoint downloader.');
-}
-
-async function readLimitedVideo(response, maxBytes) {
-  if (!response.body) throw new Error('Response video kosong.');
-  const contentType = String(response.headers?.get('content-type') || '')
-    .split(';')[0].trim().toLowerCase();
-  if (contentType !== 'video/mp4') {
-    throw new Error('Endpoint tidak mengembalikan video/mp4.');
-  }
-
-  const contentLength = Number(response.headers?.get('content-length') || 0);
-  if (Number.isFinite(contentLength) && contentLength > maxBytes) {
-    throw new Error('Ukuran Reel melebihi batas MAX_MEDIA_MB.');
-  }
-
-  const reader = response.body.getReader();
-  const chunks = [];
-  let total = 0;
-
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > maxBytes) {
-        await reader.cancel().catch(() => {});
-        throw new Error('Ukuran Reel melebihi batas MAX_MEDIA_MB.');
+    let stdout = '';
+    let stderr = '';
+    let settled = false;
+    const timer = setTimeout(() => {
+      child.kill('SIGTERM');
+      setTimeout(() => {
+        if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+      }, 1500).unref?.();
+    }, timeoutMs);
+    timer.unref?.();
+    const finish = (error, value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      error ? reject(error) : resolve(value);
+    };
+    child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
+    child.stdout.on('data', chunk => {
+      stdout += chunk;
+      if (Buffer.byteLength(stdout) > 64 * 1024) {
+        child.kill('SIGTERM');
+        finish(new Error('Downloader bridge returned excessive output.'));
       }
-      chunks.push(Buffer.from(value));
-    }
-  } finally {
-    reader.releaseLock();
-  }
-
-  if (total === 0) throw new Error('Endpoint mengembalikan file video kosong.');
-  return Buffer.concat(chunks, total);
-}
-
-function safeApiError(payload, status) {
-  const raw = payload?.error || payload?.message || 'HTTP ' + status;
-  return String(raw).replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').slice(0, 180);
+    });
+    child.stderr.setEncoding('utf8');
+    child.stderr.on('data', chunk => {
+      if (stderr.length < 4000) stderr += chunk.slice(0, 4000 - stderr.length);
+    });
+    child.on('error', error => finish(new Error('Tidak dapat menjalankan Python downloader: ' + error.message)));
+    child.on('close', code => {
+      if (settled) return;
+      let result;
+      try { result = JSON.parse(stdout.trim().split('\n').at(-1)); }
+      catch { finish(new Error('Downloader lokal gagal memberikan hasil JSON. ' + stderr.slice(-300))); return; }
+      if (code !== 0 || !result.ok) {
+        finish(new Error(result.error || stderr.slice(-400) || 'Download Reel gagal.'));
+        return;
+      }
+      finish(null, result);
+    });
+    child.stdin.on('error', error => {
+      if (error.code !== 'EPIPE') finish(new Error('Gagal mengirim permintaan ke downloader: ' + error.message));
+    });
+    child.stdin.end(JSON.stringify(request));
+  });
 }
 
 export async function downloadInstagramReel(rawUrl, {
-  endpoint = config.instagram.reelApiUrl,
   maxBytes = config.maxMediaBytes,
-  timeoutMs = REQUEST_TIMEOUT_MS,
-  cooldownMs = DOWNLOAD_COOLDOWN_MS,
-  fetchImpl = globalThis.fetch
+  timeoutMs = TIMEOUT_MS,
+  cooldownMs = COOLDOWN_MS,
+  pythonBin = resolvePython(),
+  run = runBridge
 } = {}) {
-  const reelUrl = normalizePublicReelUrl(rawUrl);
-  if (!String(endpoint || '').trim()) {
-    throw new Error('Downloader belum dikonfigurasi. Deploy ig-vid-downloader ke Vercel milik Anda, lalu isi IG_REEL_API_URL di .env.');
-  }
-  if (typeof fetchImpl !== 'function') {
-    throw new Error('Runtime Node.js tidak menyediakan fetch; gunakan Node.js 20 atau lebih baru.');
-  }
-  if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) {
-    throw new Error('MAX_MEDIA_MB harus lebih besar dari nol.');
-  }
-  if (!Number.isInteger(timeoutMs) || timeoutMs < 1000 || timeoutMs > 120_000) {
-    throw new Error('Timeout downloader harus 1000 sampai 120000 ms.');
-  }
-
-  const endpointUrl = publicHttpsUrl(endpoint, 'IG_REEL_API_URL');
-  const now = Date.now();
-  const remaining = lastDownloadStartedAt + cooldownMs - now;
-  if (downloadInProgress) {
-    throw new Error('Masih ada proses download Reel yang berjalan. Tunggu hingga selesai.');
-  }
-  if (cooldownMs > 0 && lastDownloadStartedAt && remaining > 0) {
+  const url = normalizePublicReelUrl(rawUrl);
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) throw new Error('MAX_MEDIA_MB harus lebih besar dari nol.');
+  if (inFlight) throw new Error('Download Reel lain masih berjalan. Tunggu hingga selesai.');
+  const remaining = lastStartedAt + cooldownMs - Date.now();
+  if (cooldownMs > 0 && lastStartedAt && remaining > 0) {
     throw new Error('Cooldown downloader aktif. Coba lagi dalam ' + Math.ceil(remaining / 1000) + ' detik.');
   }
 
-  downloadInProgress = true;
-  if (cooldownMs > 0) lastDownloadStartedAt = now;
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(new Error('Timeout saat mengunduh Reel.')), timeoutMs);
-  timeout.unref?.();
-
+  inFlight = true;
+  if (cooldownMs > 0) lastStartedAt = Date.now();
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'autopilot-reel-'));
   try {
-    endpointUrl.searchParams.set('url', reelUrl);
-    const apiResponse = await fetchWithSafeRedirects(fetchImpl, endpointUrl, {
-      signal: controller.signal,
-      headers: { accept: 'application/json' },
-      sameOrigin: true
-    });
-
-    const apiText = await apiResponse.text();
-    if (Buffer.byteLength(apiText) > 128 * 1024) {
-      throw new Error('Response API terlalu besar dan ditolak.');
+    const result = await run({
+      url,
+      output_dir: directory,
+      max_bytes: maxBytes
+    }, { pythonBin, timeoutMs });
+    const filePath = path.resolve(result.file_path || '');
+    if (path.dirname(filePath) !== path.resolve(directory)) {
+      throw new Error('Downloader mengembalikan path di luar direktori sementara.');
     }
-
-    let payload;
-    try {
-      payload = JSON.parse(apiText);
-    } catch {
-      throw new Error('Endpoint Reel API tidak mengembalikan JSON yang valid.');
+    const info = await stat(filePath);
+    if (!info.isFile() || info.size < 1 || info.size > maxBytes) {
+      throw new Error('File Reel kosong atau melebihi batas ukuran.');
     }
-    if (!apiResponse.ok || payload?.success === false) {
-      throw new Error('Reel API menolak permintaan: ' + safeApiError(payload, apiResponse.status));
-    }
-
-    const mediaUrl = extractReelVideoUrl(payload);
-    if (!mediaUrl) throw new Error('Response Reel API tidak berisi data.url.');
-    const mediaResponse = await fetchWithSafeRedirects(fetchImpl, mediaUrl, {
-      signal: controller.signal,
-      headers: { accept: 'video/mp4' }
-    });
-    if (!mediaResponse.ok) {
-      throw new Error('Gagal mengambil video dari CDN: HTTP ' + mediaResponse.status);
-    }
-
-    const buffer = await readLimitedVideo(mediaResponse, maxBytes);
-    const shortcode = new URL(reelUrl).pathname.match(/\/([A-Za-z0-9_-]+)\/?$/)?.[1] || 'reel';
+    const buffer = await readFile(filePath);
     return {
       buffer,
-      mimeType: 'video/mp4',
-      fileName: 'instagram-reel-' + shortcode + '.mp4',
-      bytes: buffer.length
+      fileName: path.basename(filePath),
+      bytes: buffer.length,
+      mimeType: filePath.toLowerCase().endsWith('.webm') ? 'video/webm' : 'video/mp4',
+      title: result.title || ''
     };
-  } catch (error) {
-    if (error?.name === 'AbortError' || controller.signal.aborted) {
-      throw new Error('Download Reel melewati batas waktu atau dibatalkan.');
-    }
-    throw error;
   } finally {
-    clearTimeout(timeout);
-    downloadInProgress = false;
+    await rm(directory, { recursive: true, force: true }).catch(() => {});
+    inFlight = false;
   }
 }

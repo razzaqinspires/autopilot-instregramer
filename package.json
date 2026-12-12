@@ -1,6 +1,6 @@
 {
   "name": "autopilot-instregramer",
-  "version": "0.10.8",
+  "version": "0.10.9",
   "private": true,
   "type": "module",
   "description": "Owner-controlled WhatsApp Instagram uploader with dynamic plugin menu and local media downloader",

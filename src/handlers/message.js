@@ -232,6 +232,7 @@ export async function handleMessage({ sock, message, plugins }) {
       command: parsed.command,
       reply,
       config,
+      plugins,
       isOwner: context.isOwner,
       isBot: message.key?.fromMe === true,
       isGroup: context.isGroup

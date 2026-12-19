@@ -3,8 +3,9 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 
 const DEFAULT_STATE = Object.freeze({
-  schemaVersion: 1,
+  schemaVersion: 2,
   selfAccessEnabled: true,
+  accessMode: 'private',
   updatedAt: null
 });
 
@@ -17,12 +18,13 @@ function validateState(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw new Error('Runtime configuration must be a JSON object.');
   }
-  if (value.schemaVersion !== 1 || typeof value.selfAccessEnabled !== 'boolean') {
+  if (![1, 2].includes(value.schemaVersion) || typeof value.selfAccessEnabled !== 'boolean') {
     throw new Error('Unsupported or invalid runtime configuration schema. Back up data/configuration.json and inspect it before restarting.');
   }
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     selfAccessEnabled: value.selfAccessEnabled,
+    accessMode: value.accessMode === 'public' ? 'public' : 'private',
     updatedAt: typeof value.updatedAt === 'string' ? value.updatedAt : null
   };
 }
@@ -71,13 +73,27 @@ export function getRuntimeConfigPath() {
   return activePath;
 }
 
+export async function setAccessMode(mode) {
+  if (!['private', 'public'].includes(mode)) throw new TypeError('accessMode must be private or public.');
+  if (!initialized) await initializeRuntimeConfig();
+  const nextState = { ...state, schemaVersion: 2, accessMode: mode, updatedAt: new Date().toISOString() };
+  const operation = writeQueue.then(async () => {
+    await persist(nextState);
+    state = nextState;
+    return getRuntimeConfig();
+  });
+  writeQueue = operation.catch(() => {});
+  return operation;
+}
+
 export async function setSelfAccessEnabled(enabled) {
   if (typeof enabled !== 'boolean') throw new TypeError('selfAccessEnabled must be boolean.');
   if (!initialized) await initializeRuntimeConfig();
 
   const nextState = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     selfAccessEnabled: enabled,
+    accessMode: state.accessMode || 'private',
     updatedAt: new Date().toISOString()
   };
 

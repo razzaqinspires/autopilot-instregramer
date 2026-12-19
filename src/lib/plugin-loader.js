@@ -49,7 +49,13 @@ export async function loadPlugins(directory = './plugins') {
     value: loaded.flatMap(plugin => plugin.commands.map(command => ({
       command: String(command).toLowerCase(),
       section: plugin.menuSection || plugin.name,
-      description: plugin.commandDescriptions?.[String(command).toLowerCase()] || plugin.description || 'Perintah plugin ' + plugin.name
+      description: plugin.commandDescriptions?.[String(command).toLowerCase()] || plugin.description || 'Perintah plugin ' + plugin.name,
+      policy: plugin.commandPolicies?.[String(command).toLowerCase()] || {
+        access: plugin.ownerOnly === false ? 'public' : 'owner',
+        scope: ['private', 'group']
+      },
+      workload: plugin.commandWorkloads?.[String(command).toLowerCase()] || plugin.workload || 'light',
+      energyCost: Number(plugin.energyCosts?.[String(command).toLowerCase()] || 0)
     })))
   });
   logger.info({ pluginCount: loaded.length, commandCount: plugins.size }, 'Plugin loading completed');

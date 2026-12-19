@@ -1,49 +1,41 @@
 export default {
   name: 'help',
   commands: ['help', 'menu'],
-  ownerOnly: true,
+  ownerOnly: false,
   menuSection: 'HELP',
+  commandPolicies: {
+    help: { access: 'public', scope: ['private', 'group'] },
+    menu: { access: 'public', scope: ['private', 'group'] }
+  },
   commandDescriptions: {
-    help: 'Tampilkan daftar perintah aktif',
-    menu: 'Tampilkan daftar perintah aktif'
+    help: 'Tampilkan daftar perintah yang dapat diakses',
+    menu: 'Tampilkan Command Center'
   },
   async execute({ reply, config, plugins }) {
     const prefix = config.prefixes[0];
-    const entries = Array.isArray(plugins?.menuEntries) ? plugins.menuEntries : [];
-    const groups = new Map();
+    const entries = (Array.isArray(plugins?.menuEntries) ? plugins.menuEntries : [])
+      .filter(entry => entry.command !== 'help' && entry.command !== 'menu');
+    const sections = new Map();
     for (const entry of entries) {
-      if (['help', 'menu'].includes(entry.command)) continue;
+      const policy = entry.policy || { access: 'owner', scope: ['private'] };
+      const access = policy.access || 'owner';
+      if (access === 'owner') continue;
       const section = String(entry.section || 'OTHER').toUpperCase();
-      if (!groups.has(section)) groups.set(section, []);
-      groups.get(section).push(entry);
+      if (!sections.has(section)) sections.set(section, []);
+      sections.get(section).push({ ...entry, access, scope: policy.scope || ['private'] });
     }
-
-    const lines = [`*${config.botName} — Command Center*`, ''];
-    for (const [section, commands] of groups) {
-      lines.push('*' + section + '*');
+    const lines = [config.botName + ' — COMMAND CENTER', 'Mode: ' + (config.accessMode || 'private').toUpperCase(), ''];
+    for (const [section, commands] of sections) {
+      lines.push('[' + section + ']');
       for (const entry of commands) {
-        lines.push(prefix + entry.command + ' — ' + entry.description);
+        const marker = entry.access === 'public' ? '🌐' : '👥';
+        lines.push(marker + ' ' + prefix + entry.command + ' — ' + entry.description);
       }
       lines.push('');
     }
-
-    lines.push(
-      '*OWNER OPERATOR CONSOLE*',
-      '$ help — daftar perintah CLI yang diizinkan',
-      '$ git status / $ git log / $ git pull',
-      '$ npm test / $ npm run check:all',
-      '=> <expression> — evaluator ekspresi terbatas',
-      '',
-      '*BOT CONTROL*',
-      prefix + 'selfaccess status / on / off — kontrol akses self-chat',
-      prefix + 'ping — cek bot',
-      '',
-      'Menu ini dibuat dari plugin yang berhasil dimuat pada startup.',
-      'Default self-access: ENABLED. Konfigurasi: data/configuration.json.',
-      'Kontrol hanya untuk owner melalui chat Pesan ke diri sendiri.',
-      'Autopilot inbox hanya menerima konten milik sendiri atau berlisensi.',
-      'Downloader lokal hanya untuk Reel publik yang boleh Anda simpan; tidak ada auto-publish.'
-    );
-    await reply(lines.join('\n'));
+    lines.push('Owner commands: .mode, .selfaccess (owner only).');
+    lines.push('⚡ Energy · 👑 Owner · 🌐 Public · 👥 Group');
+    lines.push('Menu interaktif mungkin tidak didukung semua klien; gunakan command teks di atas.');
+    await reply(lines.join('\\n'));
   }
 };

@@ -22,7 +22,7 @@ test('new JSON configuration defaults self-access to enabled and persists it', a
     assert.equal(state.selfAccessEnabled, true);
 
     const saved = JSON.parse(await readFile(filePath, 'utf8'));
-    assert.equal(saved.schemaVersion, 1);
+    assert.equal(saved.schemaVersion, 2);
     assert.equal(saved.selfAccessEnabled, true);
     assert.equal(typeof saved.updatedAt, 'string');
   });

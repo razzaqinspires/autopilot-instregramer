@@ -1,3 +1,5 @@
+import { getRuntimeConfig } from '../src/lib/runtime-config.js';
+
 export default {
   name: 'help',
   commands: ['help', 'menu'],
@@ -12,6 +14,7 @@ export default {
     menu: 'Tampilkan Command Center'
   },
   async execute({ reply, config, plugins }) {
+    const runtime = getRuntimeConfig();
     const prefix = config.prefixes[0];
     const entries = (Array.isArray(plugins?.menuEntries) ? plugins.menuEntries : [])
       .filter(entry => entry.command !== 'help' && entry.command !== 'menu');
@@ -24,7 +27,7 @@ export default {
       if (!sections.has(section)) sections.set(section, []);
       sections.get(section).push({ ...entry, access, scope: policy.scope || ['private'] });
     }
-    const lines = [config.botName + ' — COMMAND CENTER', 'Mode: ' + (config.accessMode || 'private').toUpperCase(), ''];
+    const lines = [config.botName + ' — COMMAND CENTER', 'Mode: ' + (runtime.accessMode || 'private').toUpperCase(), ''];
     for (const [section, commands] of sections) {
       lines.push('[' + section + ']');
       for (const entry of commands) {

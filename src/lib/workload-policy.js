@@ -28,12 +28,18 @@ async function analyze(descriptor){
  startWorker();const id=++seq;
  return new Promise((resolve,reject)=>{pending.set(id,{resolve,reject});worker.postMessage({id,descriptor});});
 }
-export async function getCommandPolicy(command,descriptor={}){
- if(!ready)await initializeWorkloadPolicies();
- if(policies.commands[command])return policies.commands[command];
- const policy=await analyze(descriptor);
- const next={...policies,commands:{...policies.commands,[command]:policy}};
- const operation=queue.then(async()=>{await save(next);policies=next;return policy;});
- queue=operation.catch(()=>{});return operation;
+export async function getCommandPolicy(command,descriptor={}) {
+ if(!ready) await initializeWorkloadPolicies();
+ if(policies.commands[command]) return policies.commands[command];
+ const operation=queue.then(async()=>{
+  if(policies.commands[command]) return policies.commands[command];
+  const policy=await analyze(descriptor);
+  const next={...policies,commands:{...policies.commands,[command]:policy}};
+  await save(next);
+  policies=next;
+  return policy;
+ });
+ queue=operation.catch(()=>{});
+ return operation;
 }
 export function closeWorkloadWorker(){worker?.terminate();worker=null;}

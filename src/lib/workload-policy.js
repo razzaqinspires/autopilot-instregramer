@@ -15,7 +15,7 @@ function startWorker(){
 async function save(value){
  await mkdir(path.dirname(file),{recursive:true,mode:0o700});
  const tmp=file+'.'+randomUUID()+'.tmp';
- await writeFile(tmp,JSON.stringify(value,null,2)+'\\n',{encoding:'utf8',mode:0o600,flag:'wx'});
+ await writeFile(tmp,JSON.stringify(value,null,2)+'\n',{encoding:'utf8',mode:0o600,flag:'wx'});
  await rename(tmp,file);await chmod(file,0o600).catch(()=>{});
 }
 export async function initializeWorkloadPolicies(){

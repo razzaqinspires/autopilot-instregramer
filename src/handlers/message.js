@@ -7,6 +7,14 @@ import { publishImage, publishReel } from '../lib/instagram.js';
 import { logger } from '../lib/logger.js';
 import { resolvePrivateSenderPhone } from '../lib/identity.js';
 import { sendWhatsAppMessage } from '../lib/whatsapp-send.js';
+import { canRunCommand } from '../lib/command-access.js';
+import { createAntiSpam } from '../lib/anti-spam.js';
+import { createCommandCooldown } from '../lib/command-cooldown.js';
+import { suggestCommand } from '../lib/command-similarity.js';
+import { getCommandPolicy } from '../lib/workload-policy.js';
+
+const antiSpam = createAntiSpam();
+const cooldownCheck = createCommandCooldown();
 
 const PHONE_JID_SUFFIXES = ['@s.whatsapp.net', '@c.us', '@hosted'];
 
@@ -162,16 +170,6 @@ export async function handleMessage({ sock, message, plugins }) {
   const context = await getCommandContext(sock, message, jid);
   logCommand(context, parsed);
 
-  if (!context.isOwner) {
-    logger.warn({
-      scope: context.isGroup ? 'GROUP' : 'PRIVATE',
-      command: parsed.command,
-      sender: context.senderName,
-      number: context.sender || 'unresolved'
-    }, 'Unauthorized command ignored');
-    return;
-  }
-
   if (message.key?.fromMe && !context.isGroup &&
       !isOwnerSelfChat({ sock, jid, ownerNumber: config.pairingNumber })) {
     logger.warn({ command: parsed.command }, 'Outgoing command outside owner self-chat ignored');
@@ -206,7 +204,51 @@ export async function handleMessage({ sock, message, plugins }) {
 
   const plugin = plugins.get(parsed.command);
   if (!plugin) {
+    const suggestion = suggestCommand(parsed.command, [...plugins.keys()]);
+    if (suggestion && (context.isOwner || runtimeConfig.accessMode === 'public')) {
+      const replyUnknown = async value => sendWhatsAppMessage(sock, jid, { text: String(value) }, { quoted: message });
+      await replyUnknown('Perintah tidak ditemukan. Mungkin maksud Anda: ' + config.prefixes[0] + suggestion.command + ' (' + suggestion.percent + '%).');
+    }
     logger.warn({ command: parsed.command, scope: context.isGroup ? 'GROUP' : 'PRIVATE' }, 'Unknown command');
+    return;
+  }
+
+  const policy = canRunCommand({
+    policy: plugin.commandPolicies?.[parsed.command] || (plugin.ownerOnly === false
+      ? { access: 'public', scope: ['private', 'group'] }
+      : { access: 'owner', scope: ['private', 'group'] }),
+    context: { ...context, isBot: message.key?.fromMe === true },
+    runtimeConfig
+  });
+  if (!policy.allowed) {
+    logger.warn({ command: parsed.command, reason: policy.reason, sender: context.sender || 'unresolved' }, 'Command access denied');
+    return;
+  }
+
+  const spam = antiSpam(context.sender || jid);
+  if (!spam.allowed) {
+    if (spam.notify) {
+      const replySpam = async value => sendWhatsAppMessage(sock, jid, { text: String(value) }, { quoted: message });
+      await replySpam('Terlalu banyak pesan dalam waktu singkat. Coba lagi dalam ' + Math.ceil(spam.retryAfterMs / 1000) + ' detik.');
+    }
+    return;
+  }
+
+  const workload = await getCommandPolicy(parsed.command, {
+    name: parsed.command,
+    workload: plugin.commandWorkloads?.[parsed.command] || plugin.workload || 'light',
+    description: plugin.commandDescriptions?.[parsed.command] || plugin.description || ''
+  });
+  const cooldown = cooldownCheck({
+    sender: context.sender || jid,
+    command: parsed.command,
+    cooldownMs: workload.cooldownMs
+  });
+  if (!cooldown.allowed) {
+    if (cooldown.notify) {
+      const replyCooldown = async value => sendWhatsAppMessage(sock, jid, { text: String(value) }, { quoted: message });
+      await replyCooldown('Perintah sedang cooldown. Coba lagi dalam ' + Math.ceil(cooldown.retryAfterMs / 1000) + ' detik.');
+    }
     return;
   }
 

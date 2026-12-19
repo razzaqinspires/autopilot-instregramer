@@ -81,6 +81,30 @@ export default {
   },
   commands: ['igstatus', 'iglogin', 'igprofile', 'profile', 'igpost', 'igreel', 'igdownload', 'igproviders', 'igauthreset', 'igpublishresolve'],
   ownerOnly: true,
+  commandPolicies: {
+    igstatus: { access: 'owner', scope: ['private'] },
+    iglogin: { access: 'owner', scope: ['private'] },
+    igprofile: { access: 'owner', scope: ['private'] },
+    profile: { access: 'owner', scope: ['private'] },
+    igpost: { access: 'owner', scope: ['private'] },
+    igreel: { access: 'owner', scope: ['private'] },
+    igdownload: { access: 'public', scope: ['private', 'group'] },
+    igproviders: { access: 'owner', scope: ['private'] },
+    igauthreset: { access: 'owner', scope: ['private'] },
+    igpublishresolve: { access: 'owner', scope: ['private'] }
+  },
+  commandWorkloads: {
+    igstatus: 'network',
+    iglogin: 'network',
+    igprofile: 'network',
+    profile: 'network',
+    igpost: 'media-network',
+    igreel: 'media-network',
+    igdownload: 'network',
+    igproviders: 'light',
+    igauthreset: 'light',
+    igpublishresolve: 'network'
+  },
   async execute(context) {
     const { command, rawArgs, reply } = context;
 
